@@ -31,7 +31,7 @@ def test_model_card_hides_data_facts_and_local_file_names_by_default(tmp_path):
     card = write_model_card(tmp_path, config, results, {"train_documents": 10}).read_text(encoding="utf-8")
 
     assert "train_documents" not in card and "private_export" not in card
-    assert "keywords (terms only" in card
+    assert "keyword list (single terms" in card
     published = (tmp_path / "training_config.json").read_text(encoding="utf-8")
     assert "private_export" not in published and "kw.txt" not in published
     stored = json.loads((tmp_path / "eval_results.json").read_text(encoding="utf-8"))
@@ -41,7 +41,7 @@ def test_model_card_hides_data_facts_and_local_file_names_by_default(tmp_path):
 def test_model_card_can_show_data_facts(tmp_path):
     config = RunConfig.from_dict({"name": "m", "data_files": ["a.csv"], "card": {"show_data_facts": True}})
     card = write_model_card(tmp_path, config, RESULTS, {"train_documents": 10}).read_text(encoding="utf-8")
-    assert "train_documents: 10" in card
+    assert "- training documents: 10" in card
 
 
 def test_model_card_names_the_synthetic_dataset_and_shows_cv_spread(tmp_path):
@@ -69,6 +69,31 @@ def test_model_card_attributes_the_synthetic_dataset_and_its_sources(tmp_path):
     for credit in ("Quelle: Statistisches Bundesamt (Destatis)", "Quelle: Statistik der Bundesagentur für Arbeit",
                    "Quelle: ESCO, Europäische Kommission", "DOI 10.3278/70681"):
         assert credit in section
+
+
+def test_model_card_lists_how_each_part_of_the_data_was_used(tmp_path):
+    config = RunConfig.from_dict({
+        "name": "m",
+        "synthetic": {"enabled": True, "use_answers": True, "use_metadata": True, "max_questions_per_doc": None},
+        "keyword_lists": {"files": ["data/kw.txt"]},
+        "tokenlearn": {"max_texts": 1000},
+        "pairs": {"enabled": True, "max_pairs": 2000},
+    })
+    card = write_model_card(tmp_path, config, RESULTS, {}).read_text(encoding="utf-8")
+
+    section = card[card.index("## Training data\n") : card.index("## Training\n")]
+    for row in ("| Full texts |", "| Metadata labels |", "| Questions (all per document) |", "| Answers |", "| Keyword list |"):
+        assert row in section
+    assert "question -> its answer" in section and "chunks of up to 1,200 characters" in section
+    assert "1,000 document texts" in section and "2,000 pairs" in section and "5% of the documents" in section
+
+
+def test_model_card_training_data_omits_unused_parts(tmp_path):
+    card = write_model_card(tmp_path, RunConfig(name="m", data_files=["a.csv"]), RESULTS, {}).read_text(encoding="utf-8")
+    section = card[card.index("## Training data\n") : card.index("## Training\n")]
+    assert "| Titles and descriptions |" in section
+    for row in ("Full texts", "Answers", "Keyword list", "Not used", "Pair fine-tuning:**"):
+        assert row not in section
 
 
 def test_model_card_without_the_synthetic_dataset_has_no_attribution_section(tmp_path):
