@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from m2vtrain.config import RunConfig, load_config, save_config
+from m2vtrain.sources import SYNTHETIC_DATASET
 from m2vtrain.status import RunState, Status, write_status
 
 EXIT_FAILED = 1
@@ -136,14 +137,48 @@ def _extract_keywords(args: argparse.Namespace) -> int:
     if output.exists() and not args.force:
         print(f"{output} exists; use --force to overwrite.", file=sys.stderr)
         return EXIT_FAILED
+    if bool(args.exports) == bool(args.synthetic):
+        print("Give export files or --synthetic (not both).", file=sys.stderr)
+        return EXIT_FAILED
     try:
-        options = DataOptions(languages=tuple(args.languages))
-        df = prepare(load_exports([Path(path) for path in args.exports]), options)
+        if args.synthetic:
+            from m2vtrain.sources import SyntheticOptions, load_synthetic
+
+            df = load_synthetic(SyntheticOptions(enabled=True, dataset=args.dataset, splits=tuple(args.splits)))
+        else:
+            options = DataOptions(languages=tuple(args.languages))
+            df = prepare(load_exports([Path(path) for path in args.exports]), options)
     except (OSError, ValueError) as error:
-        print(f"Could not read the exports: {error}", file=sys.stderr)
+        print(f"Could not read the {'dataset' if args.synthetic else 'exports'}: {error}", file=sys.stderr)
         return EXIT_FAILED
     written = write_keyword_list(output, keyword_document_frequencies(df["keywords"]), args.min_docs, args.with_counts)
     print(f"Wrote {written} keywords to {output}")
+    return 0
+
+
+def _write_card(args: argparse.Namespace) -> int:
+    """Rewrite README.md, training_config.json and eval_results.json of a finished run's model."""
+    import json
+
+    from m2vtrain.export import write_model_card
+
+    run_dir = Path(args.run_dir)
+    try:
+        config = load_config(run_dir / "config.json")
+        results = json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))
+        if args.model_dir:
+            model_dir = Path(args.model_dir)
+        else:
+            stored = json.loads((run_dir / "status.json").read_text(encoding="utf-8")).get("model_dir") or ""
+            model_dir = Path(stored) if stored else Path(config.models_dir) / run_dir.name
+    except (OSError, ValueError) as error:
+        print(f"Could not read the run: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    if not (model_dir / "model.safetensors").is_file():
+        print(f"No model.safetensors in {model_dir}", file=sys.stderr)
+        return EXIT_FAILED
+    path = write_model_card(model_dir, config, results, results.get("facts", {}))
+    print(f"Wrote {path}")
     return 0
 
 
@@ -222,8 +257,11 @@ def build_parser() -> argparse.ArgumentParser:
         "extract-keywords",
         help="write the keywords of local metadata exports as a plain term list (no titles, descriptions or ids)",
     )
-    extract.add_argument("exports", nargs="+", help="export files (';'-separated CSV, also .csv.gz)")
+    extract.add_argument("exports", nargs="*", help="export files (';'-separated CSV, also .csv.gz)")
     extract.add_argument("output", help="keyword list to write, e.g. data/keywords.txt")
+    extract.add_argument("--synthetic", action="store_true", help="read the keywords of the synthetic dataset instead")
+    extract.add_argument("--splits", nargs="+", default=["train"], help="synthetic dataset splits (default: train)")
+    extract.add_argument("--dataset", default=SYNTHETIC_DATASET, help="synthetic dataset: Hub id or local folder")
     extract.add_argument("--min-docs", type=int, default=3, help="keep keywords used by at least this many documents")
     extract.add_argument("--languages", nargs="+", default=["de"], help="document languages to read (default: de)")
     extract.add_argument("--with-counts", action="store_true", help="also write the document count per keyword")
@@ -235,6 +273,11 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--mode", choices=["raw", "lemma"], default="raw", help="evaluation input mode")
     compare.add_argument("--no-baselines", action="store_true", help="only the trained models")
     compare.set_defaults(handler=_compare)
+
+    card = commands.add_parser("write-card", help="rewrite the model card of a finished run with the current code")
+    card.add_argument("run_dir", help="run folder with config.json and eval.json")
+    card.add_argument("--model-dir", help="default: the model folder recorded in the run's status.json")
+    card.set_defaults(handler=_write_card)
 
     status = commands.add_parser("status", help="show state and current stage of the latest runs")
     status.add_argument("--runs-dir", default="runs")
@@ -254,6 +297,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _tolerant_console() -> None:
+    """Escape characters the console code page cannot encode instead of crashing.
+
+    Windows consoles often use cp1252, which cannot represent byte-level BPE
+    markers such as 'Ġ' (U+0120) that appear in run messages.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(errors="backslashreplace")
+            except (ValueError, OSError):
+                pass
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    _tolerant_console()
     args = build_parser().parse_args(argv)
     return args.handler(args)

@@ -58,6 +58,24 @@ def test_model_card_names_the_synthetic_dataset_and_shows_cv_spread(tmp_path):
     assert "0.500 ± 0.020" in card and "3-fold cross-validation" in card
 
 
+def test_model_card_attributes_the_synthetic_dataset_and_its_sources(tmp_path):
+    config = RunConfig.from_dict({"name": "m", "synthetic": {"enabled": True, "use_answers": True, "use_metadata": True}})
+    card = write_model_card(tmp_path, config, RESULTS, {}).read_text(encoding="utf-8")
+
+    section = card[card.index("## Training data and attribution") :]
+    assert "https://creativecommons.org/licenses/by/4.0/" in section
+    assert "by [JanSchachtschabel](https://huggingface.co/JanSchachtschabel)" in section
+    assert "answers, metadata labels" in section and "Changes:" in section
+    for credit in ("Quelle: Statistisches Bundesamt (Destatis)", "Quelle: Statistik der Bundesagentur für Arbeit",
+                   "Quelle: ESCO, Europäische Kommission", "DOI 10.3278/70681"):
+        assert credit in section
+
+
+def test_model_card_without_the_synthetic_dataset_has_no_attribution_section(tmp_path):
+    card = write_model_card(tmp_path, RunConfig(name="m", data_files=["a.csv"]), RESULTS, {}).read_text(encoding="utf-8")
+    assert "## Training data and attribution" not in card
+
+
 def test_model_card_omits_local_teacher_paths(tmp_path):
     config = RunConfig.from_dict({"name": "x", "data_files": ["a.csv"], "teacher": {"model_name": str(tmp_path)}})
     assert "base_model" not in write_model_card(tmp_path, config, RESULTS, {}).read_text(encoding="utf-8")

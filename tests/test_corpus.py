@@ -83,6 +83,25 @@ def test_tokenlearn_pool_adds_fulltext_questions_and_keyword_variants():
     assert "Was ist ein Bruch?" not in without_questions.teacher_texts
 
 
+def test_tokenlearn_pool_adds_metadata_text():
+    from m2vtrain.corpus import build_tokenlearn_pool
+
+    df = _frame().assign(metadata=["Fach: Mathematik. Thema: Brüche", "", ""])
+    pool = build_tokenlearn_pool(df, None, seed=0, metadata=True)
+    assert "Fach: Mathematik. Thema: Brüche" in pool.teacher_texts
+    assert "Fach: Mathematik. Thema: Brüche" not in build_tokenlearn_pool(df, None, seed=0).teacher_texts
+
+
+def test_build_pairs_adds_question_answer_pairs():
+    df = _frame().assign(
+        questions=[["Wie addiert man Brüche?"], [], []],
+        answers=[["Indem man die Nenner gleich macht."], [], []],
+    )
+    anchors, positives = build_pairs(df, max_pairs=None, seed=0, answers=True)
+    assert ("Wie addiert man Brüche?", "Indem man die Nenner gleich macht.") in set(zip(anchors, positives))
+    assert "Indem man die Nenner gleich macht." not in build_pairs(df, max_pairs=None, seed=0)[1]
+
+
 def test_build_pairs_adds_question_pairs():
     df = _frame().assign(questions=[["Wie addiert man Brüche?"], [], []])
     anchors, positives = build_pairs(df, max_pairs=None, seed=0)

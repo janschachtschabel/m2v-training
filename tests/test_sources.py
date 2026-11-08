@@ -34,6 +34,14 @@ def test_load_synthetic_maps_the_dataset_to_documents(synthetic_dataset):
     assert set(df["source"]) == {"synthetic"}
 
 
+def test_load_synthetic_builds_metadata_text(synthetic_dataset):
+    options = SyntheticOptions(dataset=str(synthetic_dataset), splits=("train",))
+    assert load_synthetic(options).iloc[0]["metadata"] == ""
+
+    df = load_synthetic(SyntheticOptions(dataset=str(synthetic_dataset), splits=("train",), use_metadata=True))
+    assert df.iloc[0]["metadata"] == "Fach: Mathematik. Thema: Bruch Thema 0"
+
+
 def test_synthetic_split_selection_and_limits(synthetic_dataset):
     files = synthetic_files(SyntheticOptions(dataset=str(synthetic_dataset), splits=("test",)))
     assert [path.name for path in files] == ["test-00000-of-00001.parquet"]

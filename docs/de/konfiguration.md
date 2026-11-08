@@ -20,7 +20,8 @@ einer Fehlermeldung abgelehnt.
 | `synthetic.splits` | alle drei | welche Teile des Datensatzes gelesen werden (getrennt wird von `m2vtrain`) |
 | `synthetic.use_fulltext`, `fulltext_chunk_chars` | `true`, 1200 | Volltexte als Tokenlearn-Texte und fürs Vokabular, in Abschnitten aus ganzen Absätzen |
 | `synthetic.use_questions`, `max_questions_per_doc` | `true`, 3 | Fragen als Tokenlearn-Texte und Paare Frage → Dokument |
-| `synthetic.use_answers` | `false` | Antworten als zusätzliche Tokenlearn-Texte |
+| `synthetic.use_answers` | `false` | Antworten als zusätzliche Tokenlearn-Texte und Paare Frage -> Antwort |
+| `synthetic.use_metadata` | `false` | ein zusätzlicher Trainingstext pro Datensatz aus Fach, Thema, Zielgruppe, Bildungsstufe und Materialart |
 | `synthetic.max_documents` | `null` | Stichprobe (Schnelltests) |
 | `keyword_lists.files` | `[]` | Keyword-Listen, ein Begriff pro Zeile |
 | `keyword_lists.min_count`, `max_keywords` | 1, `null` | nach der Anzahl-Spalte filtern, Zahl der Begriffe begrenzen |
@@ -98,5 +99,7 @@ lassen ältere Caches gültig).
 | `configs/rtx5060ti-final-5fold.json` | 5-Fold-Schätzung plus finales Modell auf allen Daten (Qwen3-Embedding-4B; durch den Gewinner ersetzen) |
 | `configs/dual-gpu/final-5fold-qwen3-4b.json` | wie oben, Lehrer-Embeddings auf beiden GPUs eines PCs mit zwei Karten |
 | `configs/dual-gpu/final-5fold-qwen3-4b-512.json` | dasselbe mit 512 Dimensionen (nutzt die gespeicherten Lehrer-Embeddings des 256er-Laufs) |
+| `configs/qwen3-4b-edu/full.json` | ein Lauf auf beiden GPUs: Qwen3-Embedding-4B, alle Keywords, Volltexte, Beschreibungen, Fragen, Antworten und Metadaten, einzelner Hold-out-Split |
+| `configs/qwen3-4b-edu/smoke.json` | dieselbe Rezeptur auf 1.200 Datensätzen, prüft die GPU-Einrichtung in Minuten |
 
 Alle erwarten `data/keywords.txt`; ohne `keyword_lists` wird nur mit dem synthetischen Datensatz trainiert.

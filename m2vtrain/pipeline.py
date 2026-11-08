@@ -228,6 +228,10 @@ def _questions(config: RunConfig) -> bool:
     return config.synthetic.use_questions
 
 
+def _answers(config: RunConfig) -> bool:
+    return config.synthetic.use_answers
+
+
 def build_pool(config: RunConfig, df: pd.DataFrame, keyword_terms: list[str]) -> TokenlearnPool:
     """Tokenlearn texts of `df` (sampled to `tokenlearn.max_texts`) plus the keyword-list terms."""
     options = config.keyword_lists
@@ -240,6 +244,7 @@ def build_pool(config: RunConfig, df: pd.DataFrame, keyword_terms: list[str]) ->
         keyword_terms=keyword_terms if options.tokenlearn else (),
         lowercase_variants=options.lowercase_inputs,
         lemma_variants=options.lemma_inputs,
+        metadata=config.synthetic.use_metadata,
     )
 
 
@@ -253,9 +258,10 @@ def _encode_pool(config: RunConfig, pool: TokenlearnPool, writer: StatusWriter) 
 
 
 def _vocabulary_texts(df: pd.DataFrame) -> list[str]:
-    """Texts whose words go into the vocabulary: documents and, where present, their full texts."""
+    """Texts whose words go into the vocabulary: documents and, where present, full texts and metadata."""
     texts = _documents(df)
     texts += [text for text in df["fulltext"] if text] if "fulltext" in df else []
+    texts += [text for text in df["metadata"] if text] if "metadata" in df else []
     return texts
 
 
@@ -263,8 +269,12 @@ def _all_pairs(config: RunConfig, train_df: pd.DataFrame, keyword_terms: list[st
     """Document pairs plus keyword-list pairs, capped together at `pairs.max_pairs`."""
     with_terms = bool(keyword_terms) and config.keyword_lists.pairs
     if not with_terms:  # exactly the pairs of earlier versions for runs without keyword lists
-        return build_pairs(train_df, config.pairs.max_pairs, config.seed, _questions(config))
-    anchors, positives = build_pairs(train_df, None, config.seed, _questions(config))
+        return build_pairs(
+            train_df, config.pairs.max_pairs, config.seed, _questions(config), _answers(config)
+        )
+    anchors, positives = build_pairs(
+        train_df, None, config.seed, _questions(config), _answers(config)
+    )
     extra_anchors, extra_positives = keyword_list_pairs(
         train_df, keyword_terms, config.keyword_lists.max_docs_per_keyword, config.seed
     )

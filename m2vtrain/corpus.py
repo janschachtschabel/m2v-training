@@ -38,12 +38,19 @@ def _list(row, column: str) -> list:
     return list(value) if value is not None and not isinstance(value, str) else []
 
 
-def document_texts(row, chunk_chars: int | None = None, questions: bool = True) -> list[str]:
+def document_texts(
+    row, chunk_chars: int | None = None, questions: bool = True, metadata: bool = False
+) -> list[str]:
     """All tokenlearn texts of one document: 'title. description. keywords' first, then full-text chunks
-    (if `chunk_chars` is set), questions (if `questions`) and answers, where the document has them."""
+    (if `chunk_chars` is set), structured metadata (if `metadata`), questions (if `questions`) and answers,
+    where the document has them."""
     from m2vtrain.sources import chunk_text  # local import: sources imports this module's neighbours
 
     texts = [document_text(row, with_keywords=True)]
+    if metadata:
+        meta = row.get("metadata") if hasattr(row, "get") else ""
+        if meta:
+            texts.append(str(meta))
     fulltext = row.get("fulltext") if hasattr(row, "get") else ""
     if fulltext and chunk_chars:
         texts += chunk_text(fulltext, chunk_chars)
@@ -104,6 +111,7 @@ def build_tokenlearn_pool(
     keyword_terms: Sequence[str] = (),
     lowercase_variants: bool = True,
     lemma_variants: bool = True,
+    metadata: bool = False,
 ) -> TokenlearnPool:
     """Teacher texts and examples for tokenlearn.
 
@@ -111,7 +119,11 @@ def build_tokenlearn_pool(
     or keyword lists this is exactly `training_texts`, so cached teacher embeddings stay valid). Keyword terms
     follow, each with its spelling variants as extra examples.
     """
-    units = [(label, text) for label, row in df.iterrows() for text in document_texts(row, chunk_chars, questions)]
+    units = [
+        (label, text)
+        for label, row in df.iterrows()
+        for text in document_texts(row, chunk_chars, questions, metadata)
+    ]
     units = _sample(units, max_texts, seed)
     pool = TokenlearnPool()
     for label, text in units:
@@ -125,10 +137,10 @@ def build_tokenlearn_pool(
 
 
 def build_pairs(
-    df: pd.DataFrame, max_pairs: int | None, seed: int, questions: bool = True
+    df: pd.DataFrame, max_pairs: int | None, seed: int, questions: bool = True, answers: bool = False
 ) -> tuple[list[str], list[str]]:
     """Contrastive pairs: each keyword -> its document (without keywords), title -> description and, where the
-    document has them, each question -> its document."""
+    document has them, each question -> its document and (with `answers`) each question -> its answer."""
     pairs: list[tuple[str, str]] = []
     for _, row in df.iterrows():
         document = document_text(row, with_keywords=False)
@@ -137,6 +149,12 @@ def build_pairs(
             pairs.append((row["title"], row["description"]))
         if questions:
             pairs.extend((question, document) for question in _list(row, "questions") if question)
+        if answers:
+            pairs.extend(
+                (question, answer)
+                for question, answer in zip(_list(row, "questions"), _list(row, "answers"))
+                if question and answer
+            )
     pairs = _sample(pairs, max_pairs, seed)
     return [anchor for anchor, _ in pairs], [positive for _, positive in pairs]
 

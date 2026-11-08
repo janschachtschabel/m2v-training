@@ -91,6 +91,54 @@ def data_description(config: RunConfig) -> str:
     return "Training data: " + "; ".join(parts) + "."
 
 
+# Attribution the dataset card ("Sources and licenses") asks to pass on for its metadata and topics.
+SYNTHETIC_SOURCE_ATTRIBUTIONS = (
+    "OpenEduHub metadata vocabularies (CC0 1.0), including the higher-education subject classification "
+    "(Quelle: Statistisches Bundesamt (Destatis)) and KldB 2010 (Quelle: Statistik der Bundesagentur für Arbeit)",
+    "Gemeinsame Normdatei (GND) via lobid-gnd, hbz union catalogue via lobid-resources (CC0 1.0)",
+    "OpenAlex topics (CC0 1.0)",
+    "ESCO classification (Quelle: ESCO, Europäische Kommission; reuse under Commission Decision 2011/833/EU)",
+    "Volkshochschul-Statistik, DIE: Echarti, Huntemann, Lux, Reichart (2022), DOI 10.3278/70681 (CC BY 4.0)",
+)
+
+
+def _synthetic_fields(config: RunConfig) -> list[str]:
+    synthetic = config.synthetic
+    fields = ["titles", "descriptions", "keywords"]
+    if synthetic.use_fulltext:
+        fields.append("full texts")
+    if synthetic.use_questions:
+        fields.append("questions")
+    if synthetic.use_answers:
+        fields.append("answers")
+    if synthetic.use_metadata:
+        fields.append("metadata labels (subject, topic, target group, level, content type, educational context)")
+    return fields
+
+
+def attribution_section(config: RunConfig) -> str:
+    """The card's "Training data and attribution" section for the public synthetic dataset (CC BY 4.0), else ''."""
+    if not config.synthetic.enabled or config.synthetic.dataset != SYNTHETIC_DATASET:
+        return ""
+    name = SYNTHETIC_DATASET
+    owner = name.split("/")[0]
+    sources = "\n".join(f"- {source}" for source in SYNTHETIC_SOURCE_ATTRIBUTIONS)
+    return f"""## Training data and attribution
+
+This model was trained on [Synthetic German Educational Materials (50k)](https://huggingface.co/datasets/{name})
+by [{owner}](https://huggingface.co/{owner}), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Used fields: {", ".join(_synthetic_fields(config))}.
+
+Changes: the texts were cleaned of Markdown, split into chunks, partly reduced to noun base forms and embedded with
+the teacher model; words and keywords of the texts were added to the vocabulary. The model holds token vectors
+learned from this data, not the texts themselves.
+
+The dataset's metadata and topics come from these sources, whose attribution is passed on here:
+
+{sources}
+"""
+
+
 def _front_matter(config: RunConfig) -> str:
     from huggingface_hub import ModelCardData
 
@@ -208,6 +256,9 @@ embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
 - question_*: find a document from a question about it (where the data has questions)
 - subject_macro_f1: logistic-regression probe on the embeddings, single-subject documents
 """
+    attribution = attribution_section(config)
+    if attribution:
+        card += "\n" + attribution
     path = model_dir / "README.md"
     path.write_text(card, encoding="utf-8")
     (model_dir / "training_config.json").write_text(

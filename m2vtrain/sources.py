@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 SYNTHETIC_DATASET = "JanSchachtschabel/synthetic-german-educational-materials-50k"
 SYNTHETIC_LICENSE = "cc-by-4.0"
 # Optional document columns besides PREPARED_COLUMNS; WLO rows get empty values.
-EXTRA_COLUMNS = ("fulltext", "questions", "answers", "group", "source")
+EXTRA_COLUMNS = ("fulltext", "questions", "answers", "metadata", "group", "source")
 DOCUMENT_COLUMNS = [*PREPARED_COLUMNS, *EXTRA_COLUMNS]
 _MARKDOWN = re.compile(r"(^|\s)[#>*_`|-]+(?=\s)|[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}", re.MULTILINE)
 _SPACES = re.compile(r"[ \t]+")
@@ -52,6 +52,8 @@ class SyntheticOptions:
     use_questions: bool = True
     max_questions_per_doc: int | None = 3
     use_answers: bool = False
+    # One extra training text per document from subject, topic, target group, level and material type.
+    use_metadata: bool = False
     max_documents: int | None = None
 
     def __post_init__(self) -> None:
@@ -190,6 +192,41 @@ def chunk_text(text: str, max_chars: int) -> list[str]:
     return chunks
 
 
+def _clean_text(value) -> str:
+    """A stripped string, empty for null-like parquet values."""
+    if value is None:
+        return ""
+    text = str(value).strip()
+    return "" if text.lower() in {"nan", "none", "<na>"} else text
+
+
+def _metadata_text(
+    subjects: Sequence[str],
+    topic: str,
+    target_group: Sequence[str],
+    level: str,
+    content_type: Sequence[str],
+    context: Sequence[str],
+) -> str:
+    """Structured dataset metadata as one training text (German labels, empty parts left out)."""
+    def joined(values: Sequence[str]) -> str:
+        return ", ".join(item for item in (_clean_text(value) for value in values) if item)
+
+    parts = [
+        f"{label}: {value}"
+        for label, value in (
+            ("Fach", joined(subjects)),
+            ("Thema", _clean_text(topic)),
+            ("Zielgruppe", joined(target_group)),
+            ("Bildungsstufe", _clean_text(level)),
+            ("Materialart", joined(content_type)),
+            ("Bildungskontext", joined(context)),
+        )
+        if value
+    ]
+    return ". ".join(parts)
+
+
 def load_synthetic(options: SyntheticOptions, stoplist: set[str] | None = None) -> pd.DataFrame:
     """The synthetic dataset in the internal document layout (DOCUMENT_COLUMNS).
 
@@ -207,10 +244,23 @@ def load_synthetic(options: SyntheticOptions, stoplist: set[str] | None = None) 
     def column(name: str, default="") -> pd.Series:
         return frame[name] if name in frame else pd.Series([default] * len(frame), index=frame.index)
 
-    topic = column("topic").fillna("").astype(str)
+    topic = column("topic").fillna("").astype(str).str.strip()
     topic_uri = column("topic_uri").fillna("").astype(str)
     ids = column("id").fillna("").astype(str)
+    subjects = [[str(item) for item in _as_list(value)] for value in column("subject", None)]
+    target_groups = [[str(item) for item in _as_list(value)] for value in column("target_group", None)]
+    content_types = [[str(item) for item in _as_list(value)] for value in column("content_type", None)]
+    contexts = [[str(item) for item in _as_list(value)] for value in column("educational_context", None)]
+    levels = column("level").fillna("").astype(str)
     qa = [_qa_pairs(pairs, doc_id, options.max_questions_per_doc) for pairs, doc_id in zip(column("qa_pairs", None), ids)]
+    metadata = [
+        _metadata_text(subject_list, topic_name, target_group, level, content_type, context)
+        if options.use_metadata
+        else ""
+        for subject_list, topic_name, target_group, level, content_type, context in zip(
+            subjects, topic, target_groups, levels, content_types, contexts
+        )
+    ]
     documents = pd.DataFrame(
         {
             "id": ids,
@@ -218,10 +268,11 @@ def load_synthetic(options: SyntheticOptions, stoplist: set[str] | None = None) 
             "description": column("description").fillna("").astype(str).str.strip(),
             "keywords": [clean_keyword_list(_as_list(value), stoplist) for value in column("keywords", None)],
             "language": column("language", "de").fillna("de").astype(str),
-            "subjects": [[str(item) for item in _as_list(value)] for value in column("subject", None)],
+            "subjects": subjects,
             "fulltext": [strip_markdown(str(text or "")) if options.use_fulltext else "" for text in column("fulltext")],
             "questions": [_qa_field(pairs, "question") for pairs in qa],  # always kept for the evaluation
             "answers": [_qa_field(pairs, "answer") if options.use_answers else [] for pairs in qa],
+            "metadata": metadata,
             "group": [uri or name for uri, name in zip(topic_uri, topic)],
             "source": "synthetic",
         }
@@ -233,7 +284,7 @@ def load_synthetic(options: SyntheticOptions, stoplist: set[str] | None = None) 
 def with_document_columns(df: pd.DataFrame, source: str) -> pd.DataFrame:
     """Add the optional DOCUMENT_COLUMNS (empty) to prepared export rows."""
     df = df.copy()
-    for name in ("fulltext", "group"):
+    for name in ("fulltext", "metadata", "group"):
         if name not in df:
             df[name] = ""
     for name in ("questions", "answers"):

@@ -1,0 +1,59 @@
+{
+  "name": "gpu-smoke-qwen3-4b",
+  "synthetic": {
+    "enabled": true,
+    "dataset": "JanSchachtschabel/synthetic-german-educational-materials-50k",
+    "max_documents": 1200,
+    "fulltext_chunk_chars": 1200,
+    "use_questions": true,
+    "max_questions_per_doc": null,
+    "use_answers": true,
+    "use_metadata": true
+  },
+  "keyword_lists": {
+    "files": [
+      "data/keywords.txt"
+    ],
+    "max_keywords": 1000
+  },
+  "cross_validation": {
+    "folds": 0,
+    "final_model": true
+  },
+  "test_fraction": 0.1,
+  "teacher": {
+    "model_name": "Qwen/Qwen3-Embedding-4B",
+    "pooling": "last",
+    "device": "cuda",
+    "devices": [
+      "cuda:0",
+      "cuda:1"
+    ],
+    "batch_size": 8,
+    "max_seq_length": 256,
+    "dtype": "bfloat16"
+  },
+  "pca_dims": 128,
+  "input_mode": "mixed",
+  "vocab": {
+    "max_vocab_size": 30000
+  },
+  "tokenlearn": {
+    "max_texts": 3000,
+    "train": {
+      "device": "cuda",
+      "max_epochs": 2
+    }
+  },
+  "pairs": {
+    "enabled": true,
+    "max_pairs": 5000,
+    "train": {
+      "device": "cuda",
+      "max_epochs": 2
+    }
+  },
+  "quantize_to": "float16",
+  "baseline_models": [],
+  "license": "apache-2.0"
+}

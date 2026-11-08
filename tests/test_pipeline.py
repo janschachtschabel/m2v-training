@@ -297,6 +297,30 @@ def test_synthetic_dataset_and_keyword_list_single_split(tiny_teacher, synthetic
     assert "terms only" in card and "question_mrr@10" in card
 
 
+def test_synthetic_pipeline_uses_answers_and_metadata(tiny_teacher, synthetic_dataset, tmp_path):
+    config = _synthetic_config(
+        tiny_teacher,
+        synthetic_dataset,
+        tmp_path,
+        synthetic={
+            "enabled": True,
+            "dataset": str(synthetic_dataset),
+            "use_answers": True,
+            "use_metadata": True,
+            "max_questions_per_doc": None,
+        },
+        pairs={"enabled": True, "train": {"max_epochs": 1, "device": "cpu"}},
+    )
+    run_dir = tmp_path / "runs" / "s2"
+
+    run_pipeline(config, run_dir)
+
+    results = json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))
+    assert results["facts"]["pairs"] > 0
+    vocabulary = (run_dir / "vocabulary.txt").read_text(encoding="utf-8").splitlines()
+    assert "Mathematik" in vocabulary  # from the metadata text
+
+
 def test_cross_validation_trains_k_models_and_a_final_one(tiny_teacher, synthetic_dataset, tmp_path, monkeypatch):
     import m2vtrain.pipeline as pipeline
 

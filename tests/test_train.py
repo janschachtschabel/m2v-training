@@ -2,7 +2,15 @@ import numpy as np
 import pytest
 
 from m2vtrain.targets import TeacherOptions, encode_with_teacher, load_teacher, load_transformer, reduce_targets
-from m2vtrain.train import TrainOptions, align_to_targets, distill_model, finalize, pair_finetune, tokenlearn
+from m2vtrain.train import (
+    TrainOptions,
+    align_to_targets,
+    distill_model,
+    finalize,
+    pair_finetune,
+    skip_duplicate_skeletoken_tokens,
+    tokenlearn,
+)
 
 TEXTS = ["Bruch und Licht", "die Pflanze", "Satz des Pythagoras", "Brüche der Pflanze"] * 25
 FAST = TrainOptions(max_epochs=30, device="cpu", early_stopping_patience=None)
@@ -13,6 +21,42 @@ def _mean_cosine(model, texts, targets) -> float:
     encoded /= np.linalg.norm(encoded, axis=1, keepdims=True)
     targets = targets / np.linalg.norm(targets, axis=1, keepdims=True)
     return float(np.mean(np.sum(encoded * targets, axis=1)))
+
+
+def test_skeletoken_duplicate_tokens_are_ignored():
+    from skeletoken.vocabulary import Vocabulary
+
+    skip_duplicate_skeletoken_tokens()
+    vocabulary = Vocabulary({})
+    vocabulary.add_token("Gefahrstoff")
+    vocabulary.add_token("Gefahrstoff")  # distillation used to fail here
+    vocabulary.add_token("Lernziel")
+    assert vocabulary.root == {"Gefahrstoff": 0, "Lernziel": 1}
+
+
+def test_skeletoken_bpe_merges_spell_added_tokens(tmp_path):
+    """The fast BPE path must still add the merges that make a new vocabulary entry a single token."""
+    from tokenizers import Tokenizer, models, pre_tokenizers
+    from transformers import PreTrainedTokenizerFast
+
+    from skeletoken import TokenizerModel
+
+    chars = list("abcdefghijklmnopqrstuvwxyz")
+    bpe = Tokenizer(models.BPE(vocab={char: i for i, char in enumerate(chars)}, merges=[], unk_token=None))
+    bpe.pre_tokenizer = pre_tokenizers.Whitespace()
+    path = tmp_path / "bpe"
+    PreTrainedTokenizerFast(tokenizer_object=bpe).save_pretrained(path)
+    tokenizer = TokenizerModel.from_transformers_tokenizer(
+        PreTrainedTokenizerFast.from_pretrained(path)
+    ).prune_added_tokens()
+    tokenizer.post_processor = None
+
+    skip_duplicate_skeletoken_tokens()
+    tokenizer = tokenizer.add_tokens_to_vocabulary(["abcd", "efgh"], preprocess_tokens=False)
+
+    encoded = tokenizer.to_tokenizer()
+    assert len(encoded.encode("abcd").ids) == 1
+    assert len(encoded.encode("efgh").ids) == 1
 
 
 def test_distill_model_adds_vocabulary_and_reduces_dimensions(tiny_teacher):

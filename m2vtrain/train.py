@@ -27,23 +27,123 @@ class TrainOptions:
             raise ValueError("max_epochs=-1 needs early_stopping_patience, otherwise training never stops.")
 
 
+def skip_duplicate_skeletoken_tokens() -> None:
+    """Patch skeletoken's tokenizer building for model2vec 0.10 distillation.
+
+    Two problems with skeletoken 0.6.1 make the vocabulary step unusably slow on a 250k-token vocabulary:
+
+    * Adding a token that is already present raises `ValueError`. model2vec 0.10 collects the vocabulary once
+      and adds it in one call. Adding a token also adds its BPE merge products, so a later explicit entry can
+      already exist by then, although model2vec's snapshot of the vocabulary still says it does not. model2vec
+      intends to skip such duplicates (it counts and logs them), so skipping is the compatible behavior.
+      This aborted distillation on real German keywords ("ĠGefahrstoff").
+    * `Vocabulary.add_token` rebuilt the set of all ids and `BPE.add_token` recomputed
+      `all_merge_tokens - vocabulary` (including a full sort) for every single token, which is quadratic.
+      Both are reduced to appending/updating only what the current token introduced.
+
+    The result is identical to the original (same vocabulary, merges and token ids); it is only much faster.
+    """
+    from skeletoken.merges import Merges
+    from skeletoken.models import BPE
+    from skeletoken.vocabulary import Vocabulary
+
+    if getattr(Vocabulary.add_token, "_m2vtrain_patched", False):
+        return
+
+    def add_token(self, token: str) -> None:
+        # `remove_tokens` compacts ids to 0..n-1, so appending at `len(root)` never collides.
+        if token in self.root:
+            return
+        self.root[token] = len(self.root)
+
+    def bpe_add_token(self, token: str, is_added_token: bool = False) -> None:
+        self.vocab.add_token(token)
+        if is_added_token:
+            return
+        # `_add_merges_for_token` returns exactly the merge tokens that were new to this vocabulary, so adding
+        # those is equivalent to the original `all_merge_tokens - vocabulary` (which was recomputed per token).
+        for new_token in self.merges._add_merges_for_token(token):
+            if new_token not in self.vocab.root:
+                self.vocab.add_token(new_token)
+
+    def merge(self, token: str) -> list[str]:
+        # Local reference: pydantic resolves every `self._merge_index` access through its `__getattr__`, which
+        # dominated the profile of this tight loop.
+        chars = list(token)
+        if len(chars) == 1:
+            return chars
+        merge_index = self._merge_index
+        while True:
+            lowest_idx = float("inf")
+            merge_pair = ("", "")
+            for index in range(len(chars) - 1):
+                bigram = (chars[index], chars[index + 1])
+                idx = merge_index.get(bigram)
+                if idx is not None and idx < lowest_idx:
+                    lowest_idx = idx
+                    merge_pair = bigram
+            if lowest_idx == float("inf"):
+                break
+            merged: list[str] = []
+            index = 0
+            while index < len(chars) - 1:
+                if (chars[index], chars[index + 1]) == merge_pair:
+                    merged.append("".join(merge_pair))
+                    index += 1
+                else:
+                    merged.append(chars[index])
+                index += 1
+            if index < len(chars):
+                merged.append(chars[index])
+            chars = merged
+        return chars
+
+    add_token._m2vtrain_patched = True  # type: ignore[attr-defined]
+    Vocabulary.add_token = add_token  # type: ignore[method-assign]
+    BPE.add_token = bpe_add_token  # type: ignore[method-assign]
+    Merges._merge = merge  # type: ignore[method-assign]
+
+
 def distill_model(
     teacher: TeacherOptions, vocabulary: Sequence[str], pca_dims: int, sif_coefficient: float | None = 1e-4
 ) -> StaticModel:
     """Distill a float32 static model from the teacher, adding `vocabulary` to its tokenizer."""
     from transformers import AutoTokenizer
 
+    skip_duplicate_skeletoken_tokens()
     tokenizer = AutoTokenizer.from_pretrained(teacher.model_name, trust_remote_code=teacher.trust_remote_code, use_fast=True)
-    return distill_from_model(
-        model=load_transformer(teacher),  # not distill(model_name=...): it loads remote-code teachers broken
-        tokenizer=tokenizer,
-        vocabulary=list(vocabulary),
-        pca_dims=pca_dims,
-        sif_coefficient=sif_coefficient,
-        pooling=teacher.pooling,
-        quantize_to="float32",
-        device=teacher.torch_device,
-    )
+    transformer = load_transformer(teacher)  # not distill(model_name=...): it loads remote-code teachers broken
+    try:
+        return distill_from_model(
+            model=transformer,
+            tokenizer=tokenizer,
+            vocabulary=list(vocabulary),
+            pca_dims=pca_dims,
+            sif_coefficient=sif_coefficient,
+            pooling=teacher.pooling,
+            quantize_to="float32",
+            device=teacher.torch_device,
+        )
+    finally:
+        del transformer
+        release_gpu_memory()
+
+
+def release_gpu_memory() -> None:
+    """Return memory cached by PyTorch to the driver.
+
+    Without this the distillation teacher (~8-10 GB for a 4B model) stays reserved in the main process, and a
+    teacher worker loaded onto the same GPU afterwards has to share what is left.
+    """
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+    except ImportError:  # pragma: no cover - torch is a dependency
+        return
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 def _fit_kwargs(options: TrainOptions, seed: int) -> dict:
