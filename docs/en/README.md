@@ -14,3 +14,4 @@ Start with the [README](../../README.md) for what the repository does and its pr
 | [Two GPUs and remote control](dual-gpu.md) | parallel teacher comparison, final run on both cards, control over SSH |
 | [Configuration](configuration.md) | every config key and the ready-made configs |
 | [Lessons learned](lessons-learned.md) | what helped in earlier runs, pitfalls, ideas not yet tried |
+| [Experiments 2026-11-08](experiments.md) | Qwen3-Embedding-4B full run and short runs: dimensions, vocabulary, int8, PCA, vocabulary quantization, CPU speed |

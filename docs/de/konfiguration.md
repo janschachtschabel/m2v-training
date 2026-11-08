@@ -101,5 +101,6 @@ lassen ältere Caches gültig).
 | `configs/dual-gpu/final-5fold-qwen3-4b-512.json` | dasselbe mit 512 Dimensionen (nutzt die gespeicherten Lehrer-Embeddings des 256er-Laufs) |
 | `configs/qwen3-4b-edu/full.json` | ein Lauf auf beiden GPUs: Qwen3-Embedding-4B, alle Keywords, Volltexte, Beschreibungen, Fragen, Antworten und Metadaten, einzelner Hold-out-Split |
 | `configs/qwen3-4b-edu/smoke.json` | dieselbe Rezeptur auf 1.200 Datensätzen, prüft die GPU-Einrichtung in Minuten |
+| `configs/experiments/*.json` | Kurzläufe auf 8.000 Datensätzen (Dimensionen, Vokabular, PCA ohne Training); Ergebnisse in [experimente.md](experimente.md) |
 
 Alle erwarten `data/keywords.txt`; ohne `keyword_lists` wird nur mit dem synthetischen Datensatz trainiert.
