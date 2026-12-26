@@ -63,8 +63,9 @@ Every model is compared on the same test split with the teacher itself, `intfloa
 
 ## Training time (estimate)
 
-From the rates of the Qwen3-4B run on the same hardware (tokenlearn 0.23 ms per example and epoch, pairs 0.45 ms per
-pair and epoch at 256 dimensions, about 20 % more per doubling of dimensions) and an estimated 400–700 texts/s for
-arctic-embed-l on both cards (not measured): standard 512 about 10–17 h including the teacher embeddings
-(1.3–2.2 h), small 256 about 7.5–12.5 h and max 1024 about 10–16.5 h from the cache. With `start-arctic` the
-standard model is done after about 10–17 h and the whole series after about 18–29 h.
+From `m2vtrain prepare` on the GPU PC (2026-12-26): 411,411 documents (390,660 train, 20,751 test), 3.38M tokenlearn
+examples, 3.03M distinct teacher texts (mean 67 tokens, none truncated), 2M pairs (of 17.9M). All three profiles share
+one teacher store. Rates from the Qwen3-4B run on the same hardware; arctic teacher speed assumed (35,000 tokens/s per
+GPU), not measured. Standard 512 about 11.6–15 h including the teacher embeddings (0.8–2 h), small 256 9.3–12 h and
+max 1024 12.4–16 h from the cache; int8 sizes 282 / 123 / 666 MB. With `start-arctic` the standard model is done after
+about 12–16 h, max after 13–18 h and the whole series after about 21–28 h.

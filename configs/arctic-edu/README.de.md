@@ -93,21 +93,25 @@ Cache. Ein abgebrochener Lauf setzt beim nächsten Start dort fort, wo der Cache
 
 ## Trainingszeit (Schätzung)
 
-Grundlage: die Raten des Qwen3-4B-Laufs vom 8.11. auf derselben Hardware (Tokenlearn 0,23 ms pro Beispiel und Epoche,
-Paare 0,45 ms pro Paar und Epoche bei 256 Dimensionen, etwa 20 % mehr pro Verdopplung der Dimensionen) und ein
-geschätztes Lehrer-Tempo von 400–700 Texten/s auf beiden Karten für arctic-embed-l (6–10× schneller als die gemessenen
-79 Texte/s von Qwen3-4B; nicht gemessen). Spannweite: 15–25 Tokenlearn- und 12–20 Paar-Epochen.
+Zahlen aus `m2vtrain prepare` auf dem GPU-PC (26.12.2026): 411.411 Dokumente (390.660 Training, 20.751 Test),
+3,38 Mio. Tokenlearn-Beispiele, 3,03 Mio. verschiedene Lehrertexte (im Mittel 67 Tokens, keiner abgeschnitten, rund
+203 Mio. Tokens), 2 Mio. Paare (von 17,9 Mio. möglichen). Alle drei Profile nutzen denselben Lehrer-Store; die
+Wikipedia-Variante braucht 1 Mio. Texte zusätzlich. Raten: Qwen3-4B-Lauf vom 8.11. auf derselben Hardware
+(Tokenlearn 0,23 ms pro Beispiel und Epoche, Paare 0,45 ms pro Paar und Epoche bei 256 Dimensionen, etwa 20 % mehr pro
+Verdopplung der Dimensionen); der erste Wert gilt für 18 Tokenlearn- und 15 Paar-Epochen, der zweite für 25 und 20.
+Das Lehrer-Tempo von arctic-embed-l ist angenommen (35.000 Tokens/s pro GPU), nicht gemessen; bis 2 h sind möglich.
 
 | Schritt | Standard 512 | Klein 256 | Max. 1024 |
 |---|---|---|---|
-| Lehrer-Embeddings (einmal für alle, beide GPUs) | 1,3–2,2 h | aus dem Cache | aus dem Cache |
-| Destillation | 5–10 min | 5–10 min | 5–10 min |
-| Tokenlearn (~3,6 Mio. Beispiele) | 4,2–6,9 h | 3,5–5,8 h | 4,8–8,0 h |
-| Paar-Training (2 Mio. Paare) | 3,6–6,0 h | 3,0–5,0 h | 4,2–7,0 h |
-| Evaluation (9 Modelle × 2 Eingaben) | 1–1,5 h | 1–1,5 h | 1–1,5 h |
-| **zusammen** | **10–17 h** (inkl. Lehrer) | **7,5–12,5 h** | **10–16,5 h** |
+| Lehrer-Embeddings (einmal für alle, beide GPUs) | 0,8–2 h | aus dem Cache | aus dem Cache |
+| Destillation | 10 min | 10 min | 10 min |
+| Tokenlearn | 4,7–6,5 h | 3,9–5,4 h | 5,4–7,6 h |
+| Paar-Training | 4,5–6,0 h | 3,8–5,0 h | 5,3–7,0 h |
+| Evaluation | 1,5 h | 1,5 h | 1,5 h |
+| **zusammen** | **11,6–15 h** (inkl. Lehrer) | **9,3–12 h** | **12,4–16 h** |
+| Modellgröße (int8) | 282 MB | 123 MB | 666 MB |
 
-Mit `start-arctic` ist das Standard-Modell nach etwa 10–17 Stunden fertig, die ganze Serie nach etwa 18–29 Stunden
-(GPU 0: Standard und Klein nacheinander, GPU 1: Max. Qualität). `m2vtrain prepare` ersetzt die Annahmen durch die
-echten Zahlen der Texte und Tokens; die Lehrer-Rate zeigt der erste Lauf im Log (`Teacher part: … texts/s`).
-Speicher: pro Lauf rund 20 GB RAM, Lehrer-Cache in float16 rund 7 GB auf der Platte.
+Mit `start-arctic` ist das Standard-Modell nach etwa 12–16 Stunden fertig, Max. Qualität auf GPU 1 nach etwa
+13–18 Stunden und die ganze Serie mit dem Klein-Modell auf GPU 0 nach etwa 21–28 Stunden. `optional-512-wiki` kostet
+etwa 14,5–18,7 h. Die echte Lehrer-Rate zeigt der erste Lauf im Log (`Teacher part: … texts/s`). Speicher: `prepare`
+braucht bis 20 GB RAM, ein Lauf ähnlich viel; der Lehrer-Cache in float16 rund 6,2 GB (mit Wikipedia 8,2 GB).
