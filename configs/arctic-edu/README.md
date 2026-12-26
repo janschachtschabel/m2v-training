@@ -47,8 +47,9 @@ All three add 1M random Wikipedia leads (up to 600 chars) as extra tokenlearn te
 lead pairs; they add no vocabulary and are never evaluated.
 
 Every model is compared on the same test split with the teacher itself, `intfloat/multilingual-e5-small`,
-`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `minishlab/potion-multilingual-128M`,
-`JanSchachtschabel/m2v-gte-256-edu`, `-v2` and `m2v-qwen3-4b-256-edu`, and TF-IDF, with raw and base-form input
+`sentence-transformers/all-MiniLM-L6-v2`, `ibm-granite/granite-embedding-97m-multilingual-r2`,
+`minishlab/potion-multilingual-128M` (Model2Vec reference), the other models of the series and TF-IDF, with raw and
+base-form input
 (e5 and the teacher with their `query: ` / `passage: ` prefixes). Once all three are done, every model card
 (English, with all settings, results, sources and credits) also lists the other two models of the series:
 `python -m m2vtrain write-card <run> --series <other run> <other run>`.

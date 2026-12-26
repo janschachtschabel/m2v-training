@@ -126,6 +126,9 @@
     "lemma"
   ],
   "baseline_models": [
+    "intfloat/multilingual-e5-small",
+    "sentence-transformers/all-MiniLM-L6-v2",
+    "ibm-granite/granite-embedding-97m-multilingual-r2",
     "minishlab/potion-multilingual-128M"
   ],
   "evaluate_teacher": true,

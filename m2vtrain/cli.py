@@ -302,6 +302,29 @@ def _export_embeddings(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reevaluate(args: argparse.Namespace) -> int:
+    import json
+
+    from m2vtrain.export import write_model_card
+    from m2vtrain.pipeline import model_dir_for, reevaluate
+
+    run_dir = Path(args.run_dir)
+    _console_logging()
+    try:
+        config = load_config(run_dir / "config.json")
+        model_dir = Path(args.model_dir) if args.model_dir else None
+        if model_dir is None:
+            stored = json.loads((run_dir / "status.json").read_text(encoding="utf-8")).get("model_dir") or ""
+            model_dir = Path(stored) if stored else model_dir_for(config, run_dir)
+        results = reevaluate(run_dir, args.baselines, model_dir=model_dir, redo=args.redo)
+    except (OSError, ValueError) as error:
+        print(f"Could not re-evaluate the run: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    path = write_model_card(model_dir, load_config(run_dir / "config.json"), results, results.get("facts", {}))
+    print(f"Wrote {run_dir / 'eval.json'} and {path}")
+    return 0
+
+
 def _compare(args: argparse.Namespace) -> int:
     from m2vtrain.report import comparison_table
 
@@ -418,6 +441,15 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--output", required=True, help="folder for the parquet shards and manifest.json")
     export.add_argument("--shard-rows", type=int, default=500_000)
     export.set_defaults(handler=_export_embeddings)
+
+    reeval = commands.add_parser(
+        "reevaluate", help="evaluate a finished run again, e.g. with other comparison models, and rewrite its card"
+    )
+    reeval.add_argument("run_dir")
+    reeval.add_argument("--baselines", nargs="*", default=None, help="replaces the run's baseline_models (none: keep)")
+    reeval.add_argument("--model-dir", default=None)
+    reeval.add_argument("--redo", action="store_true", help="also evaluate the model and kept baselines again")
+    reeval.set_defaults(handler=_reevaluate)
 
     compare = commands.add_parser("compare", help="print a Markdown table comparing finished runs")
     compare.add_argument("runs", nargs="*", help="run folders (default: all folders in runs/)")

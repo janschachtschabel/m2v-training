@@ -56,9 +56,9 @@ zusätzliche Lerntexte außerhalb der Obergrenze und als Paare Titel → Einleit
 werden nie evaluiert (Jans Entscheidung vom 26.12.: Weltwissen und echte Eigennamen für echte Anfragen).
 
 Verglichen wird jedes Modell auf demselben Testteil mit dem Lehrer selbst, `intfloat/multilingual-e5-small`,
-`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `minishlab/potion-multilingual-128M`,
-`JanSchachtschabel/m2v-gte-256-edu`, `-v2` und `m2v-qwen3-4b-256-edu` sowie TF-IDF, jeweils mit Rohtext und
-Grundformen. e5 und der Lehrer bekommen ihre Präfixe (`query: ` / `passage: `). Wenn alle drei fertig sind, bekommt
+`sentence-transformers/all-MiniLM-L6-v2`, `ibm-granite/granite-embedding-97m-multilingual-r2`,
+`minishlab/potion-multilingual-128M` (als Model2Vec-Vergleich) und den anderen Modellen der Serie sowie TF-IDF,
+jeweils mit Rohtext und Grundformen. e5 und der Lehrer bekommen ihre Präfixe (`query: ` / `passage: `). Wenn alle drei fertig sind, bekommt
 jede Model Card (englisch, mit allen Einstellungen, Messwerten, Quellen und Credits) auch die beiden anderen Modelle
 der Serie als Vergleich:
 

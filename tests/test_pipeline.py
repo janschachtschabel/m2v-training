@@ -536,3 +536,25 @@ def test_cli_prepare_writes_a_report(tiny_teacher, synthetic_dataset, sector_dat
     assert report["runs"][0]["name"] == "synth" and report["runs"][0]["estimate_hours"]["total"] > 0
     assert next(iter(report["combined_teacher_work"].values()))["to_encode"] > 0
     assert "Tokenlearn:" in capsys.readouterr().out
+
+
+def test_reevaluate_adds_new_comparison_models_and_keeps_the_rest(tiny_teacher, small_export, tmp_path, capsys):
+    from m2vtrain.cli import main
+    from m2vtrain.config import load_config
+    from m2vtrain.pipeline import reevaluate
+
+    config = _config(tiny_teacher, small_export, tmp_path, baseline_models=[], pairs={"enabled": False})
+    run_dir = tmp_path / "runs" / "re"
+    run_pipeline(config, run_dir)
+    before = json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))
+
+    results = reevaluate(run_dir, baselines=[tiny_teacher])
+    assert set(results["baselines"]) == {"tfidf", tiny_teacher}
+    assert results["model"] == before["model"] and results["test_split"] == before["test_split"]
+    assert list(load_config(run_dir / "config.json").baseline_models) == [tiny_teacher]
+    assert json.loads((run_dir / "eval.previous.json").read_text(encoding="utf-8")) == before
+
+    # Dropping a baseline removes its results; the CLI rewrites the card from the new results.
+    assert main(["reevaluate", str(run_dir), "--baselines"]) == 0
+    assert set(json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))["baselines"]) == {"tfidf"}
+    assert "Wrote" in capsys.readouterr().out
