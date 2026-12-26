@@ -83,7 +83,7 @@
   },
   "tokenlearn": {
     "enabled": true,
-    "max_texts": 3000000,
+    "max_texts": 6000000,
     "train": {
       "device": "cuda",
       "max_epochs": 25,
@@ -93,7 +93,7 @@
   },
   "pairs": {
     "enabled": true,
-    "max_pairs": 2000000,
+    "max_pairs": 4000000,
     "train": {
       "device": "cuda",
       "max_epochs": 20,

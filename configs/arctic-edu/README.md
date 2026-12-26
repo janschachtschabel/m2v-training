@@ -39,8 +39,8 @@ size and makes embedding 40–50 % slower, so it stays off.
 | `vocab.min_word_count` / `keyword_min_docs` / `max_vocab_size` | 10 / 3 / 150,000 | 5 / 3 / 300,000 | 3 / 2 / 400,000 |
 | `quantize_to` | int8 | int8 | int8 |
 
-Shared: tokenlearn on up to 3M texts (every document keeps its main text), up to 25 epochs, early stopping after 3,
-learning rate 1e-3; pair training on up to 2M pairs, up to 20 epochs, patience 3, learning rate 1e-4; mixed input
+Shared: tokenlearn on up to 6M texts (every document keeps its main text), up to 25 epochs, early stopping after 3,
+learning rate 1e-3; pair training on up to 4M pairs, up to 20 epochs, patience 3, learning rate 1e-4; mixed input
 (half raw, half noun base forms), SIF 1e-4; one 5 % test split (grouped by topic, also across datasets, about 20,000
 documents); 5,000 keyword, question and search queries, 10,000 title pairs, up to 100,000 probe training documents.
 `optional-512-wiki.json` is the standard profile plus 1M Wikipedia leads, to measure "more data" against it.
@@ -63,9 +63,9 @@ Every model is compared on the same test split with the teacher itself, `intfloa
 
 ## Training time (estimate)
 
-From `m2vtrain prepare` on the GPU PC (2026-12-26): 411,411 documents (390,660 train, 20,751 test), 3.38M tokenlearn
-examples, 3.03M distinct teacher texts (mean 67 tokens, none truncated), 2M pairs (of 17.9M). All three profiles share
-one teacher store. Rates from the Qwen3-4B run on the same hardware; arctic teacher speed assumed (35,000 tokens/s per
-GPU), not measured. Standard 512 about 11.6–15 h including the teacher embeddings (0.8–2 h), small 256 9.3–12 h and
-max 1024 12.4–16 h from the cache; int8 sizes 282 / 123 / 666 MB. With `start-arctic` the standard model is done after
-about 12–16 h, max after 13–18 h and the whole series after about 21–28 h.
+From `m2vtrain prepare` on the GPU PC (2026-12-26): 411,411 documents (390,660 train, 20,751 test), about 30 training
+texts per document and 17.9M possible pairs. Caps raised on 2026-12-26 to 6M texts and 4M pairs for all three models.
+All profiles share one teacher store. With the Qwen3-4B rates on the same hardware (18 tokenlearn, 15 pair epochs):
+standard 512 about 19.5 h, small 256 about 16.5 h, max 1024 about 22.5 h, plus 2–4 h teacher embeddings once; int8
+sizes 282 / 123 / 666 MB. With `start-arctic` the standard model is done after about 22–24 h, max after 25–27 h and
+the whole series after about 38–40 h.
