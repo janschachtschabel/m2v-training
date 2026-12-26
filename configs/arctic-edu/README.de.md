@@ -92,6 +92,20 @@ Serie in einem Durchgang, aufgeteilt auf beide GPUs. Danach trainieren zwei Wart
 Cache. Ein abgebrochener Lauf setzt beim nächsten Start dort fort, wo der Cache aufhört. Nur das Standard-Modell:
 `.\scripts\server.ps1 start configs\arctic-edu\standard-512.json` (Lehrer auf beiden GPUs, dann GPU 0).
 
+## Lehrer-Embeddings weiterverwenden
+
+Die Lehrer-Embeddings bleiben im Store `cache/teacher/store-<schlüssel>/` liegen; nichts im Training löscht sie.
+Für andere Projekte schreibt `export-embeddings` sie als Parquet (Spalten `text`, `kind` = document/term/wikipedia,
+`document_id`, `embedding` als float16-Vektor mit 1024 Werten) plus `manifest.json` mit Lehrer, Präfixen und Zählungen.
+Es rechnet nichts neu und braucht keine GPU:
+
+```powershell
+.venv\Scripts\python.exe -m m2vtrain export-embeddings configs\arctic-edu\standard-512.json configs\arctic-edu\small-256.json configs\arctic-edu\max-1024.json --output exports\arctic-l-v2-de-edu-embeddings
+```
+
+Enthalten sind nur Texte des Trainingsteils (die Testdokumente werden nie eingebettet). Die Embeddings sind
+Dokument-Embeddings ohne Präfix; Anfragen bettet arctic mit `query: ` ein.
+
 ## Trainingszeit (Schätzung)
 
 Zahlen aus `m2vtrain prepare` auf dem GPU-PC (26.12.2026): 411.411 Dokumente (390.660 Training, 20.751 Test), rund

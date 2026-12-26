@@ -285,6 +285,23 @@ def _embed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _export_embeddings(args: argparse.Namespace) -> int:
+    from m2vtrain.archive import export_embeddings
+
+    configs = _load_configs(args.configs)
+    if configs is None:
+        return EXIT_FAILED
+    _console_logging()
+    try:
+        manifest = export_embeddings(configs, Path(args.output), shard_rows=args.shard_rows)
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"{manifest['rows']:,} texts with {manifest['dim']}-dim {manifest['dtype']} embeddings in {args.output} "
+          f"({manifest['missing_from_store']:,} not in the store)")
+    return 0
+
+
 def _compare(args: argparse.Namespace) -> int:
     from m2vtrain.report import comparison_table
 
@@ -393,6 +410,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     embed.add_argument("configs", nargs="+")
     embed.set_defaults(handler=_embed)
+
+    export = commands.add_parser(
+        "export-embeddings", help="write the cached teacher embeddings of runs as parquet (text, kind, document id, vector)"
+    )
+    export.add_argument("configs", nargs="+")
+    export.add_argument("--output", required=True, help="folder for the parquet shards and manifest.json")
+    export.add_argument("--shard-rows", type=int, default=500_000)
+    export.set_defaults(handler=_export_embeddings)
 
     compare = commands.add_parser("compare", help="print a Markdown table comparing finished runs")
     compare.add_argument("runs", nargs="*", help="run folders (default: all folders in runs/)")
