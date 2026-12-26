@@ -119,7 +119,7 @@ versions (`<hash>.npy`) are still read.
 | `configs/dual-gpu/final-5fold-qwen3-4b-512.json` | the same with 512 dimensions (reuses the cached teacher embeddings of the 256 run) |
 | `configs/qwen3-4b-edu/full.json` | one run on both GPUs: Qwen3-Embedding-4B, all keywords, full texts, descriptions, questions, answers and metadata, single held-out split |
 | `configs/qwen3-4b-edu/smoke.json` | the same recipe on 1,200 records, to check the GPU setup in minutes |
-| `configs/arctic-edu/*.json` | arctic-embed-l-v2.0 teacher, all six synthetic datasets with all fields: series of small (256), standard (512, first) and max quality (1024), plus optional 512 + Wikipedia, all int8; see [configs/arctic-edu/README.md](../../configs/arctic-edu/README.md) |
+| `configs/arctic-edu/*.json` | arctic-embed-l-v2.0 teacher, all six synthetic datasets with all fields and 1M Wikipedia leads: series of small (256), standard (512, first) and max quality (1024), all int8; see [configs/arctic-edu/README.md](../../configs/arctic-edu/README.md) |
 | `configs/experiments/*.json` | short runs on 8,000 records (dimensions, vocabulary, PCA without training); results in [experiments.md](experiments.md) |
 
 All of them expect `data/keywords.txt`; remove `keyword_lists` to train on the synthetic dataset alone.
