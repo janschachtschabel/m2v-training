@@ -1,0 +1,36 @@
+{
+  "measured_at": "2026-11-08",
+  "script": "scripts/experiments/bench_speed.py",
+  "method": "model2vec StaticModel.encode on the CPU, single process (use_multiprocessing=False), batch size 1024, best of 3 repetitions after a warm-up; 20,000 texts per set from the synthetic dataset",
+  "unit": "texts per second",
+  "text_sets": {
+    "queries": {"texts": 20000, "avg_chars": 17, "content": "single keywords"},
+    "documents": {"texts": 20000, "avg_chars": 832, "content": "title. description"},
+    "long_texts": {"texts": 20000, "avg_chars": 1026, "content": "first full-text chunk (up to 1,200 characters)"}
+  },
+  "models": [
+    {
+      "model": "m2v-qwen3-4b-256-edu (full run)",
+      "tokens": 479325,
+      "dims": 256,
+      "tokenization_only": {"queries": 86320, "documents": 8487, "long_texts": 4638},
+      "encode": {
+        "float32": {"queries": 46124, "documents": 4605, "long_texts": 3010},
+        "float16": {"queries": 43002, "documents": 3785, "long_texts": 2508},
+        "int8": {"queries": 45410, "documents": 4174, "long_texts": 2734}
+      }
+    },
+    {
+      "model": "short-512-vocab (short run)",
+      "tokens": 370681,
+      "dims": 512,
+      "tokenization_only": {"queries": 86115, "documents": 7849, "long_texts": 4252},
+      "encode": {
+        "float32": {"queries": 36529, "documents": 3109, "long_texts": 2036},
+        "float16": {"queries": 31883, "documents": 2564, "long_texts": 1655},
+        "int8": {"queries": 37554, "documents": 3897, "long_texts": 2466},
+        "int8 + vocabulary quantization (100,000 clusters)": {"queries": 19941, "documents": 1906, "long_texts": 1437}
+      }
+    }
+  ]
+}

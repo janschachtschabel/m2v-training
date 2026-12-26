@@ -295,7 +295,7 @@ def test_synthetic_dataset_and_keyword_list_single_split(tiny_teacher, synthetic
     vocabulary = (run_dir / "vocabulary.txt").read_text(encoding="utf-8").splitlines()
     assert "Satz des Pythagoras" in vocabulary and "photosynthese" in vocabulary
     card = (model_dir / "README.md").read_text(encoding="utf-8")
-    assert "terms only" in card and "question_mrr@10" in card
+    assert "single terms" in card and "question_mrr@10" in card
 
 
 def test_synthetic_pipeline_uses_answers_and_metadata(tiny_teacher, synthetic_dataset, tmp_path):

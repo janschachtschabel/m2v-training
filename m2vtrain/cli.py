@@ -165,6 +165,10 @@ def _write_card(args: argparse.Namespace) -> int:
     run_dir = Path(args.run_dir)
     try:
         config = load_config(run_dir / "config.json")
+        if args.show_data_facts:
+            import dataclasses
+
+            config = dataclasses.replace(config, card=dataclasses.replace(config.card, show_data_facts=True))
         results = json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))
         if args.model_dir:
             model_dir = Path(args.model_dir)
@@ -400,6 +404,9 @@ def build_parser() -> argparse.ArgumentParser:
     card.add_argument("run_dir", help="run folder with config.json and eval.json")
     card.add_argument("--model-dir", help="default: the model folder recorded in the run's status.json")
     card.add_argument("--series", nargs="+", help="run folders of the other models of the same series (same test split)")
+    card.add_argument(
+        "--show-data-facts", action="store_true", help="show document, text and pair counts (only for public data)"
+    )
     card.set_defaults(handler=_write_card)
 
     status = commands.add_parser("status", help="show state and current stage of the latest runs")

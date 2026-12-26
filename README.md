@@ -139,6 +139,7 @@ types are rejected. All options: [docs/en/configuration.md](docs/en/configuratio
 | [Two GPUs and remote control](docs/en/dual-gpu.md) | parallel teacher comparison, final run on both cards, control over SSH |
 | [Configuration](docs/en/configuration.md) | every config key and the ready-made configs |
 | [Lessons learned](docs/en/lessons-learned.md) | what helped in earlier runs, pitfalls, ideas not yet tried |
+| [Experiments 2026-11-08](docs/en/experiments.md) | Qwen3-Embedding-4B full run and short runs: dimensions, vocabulary, int8, PCA, vocabulary quantization, CPU speed |
 
 ## Repository layout
 

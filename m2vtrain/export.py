@@ -105,7 +105,7 @@ def data_description(config: RunConfig) -> str:
         else:
             parts.append("lead sections of German Wikipedia articles (CC BY-SA 4.0)")
     if config.keyword_lists.files:
-        parts.append("a list of German education keywords (terms only, no documents)")
+        parts.append("a keyword list (single terms, no texts from its source)")
     if config.data_files:
         parts.append("further German educational texts")
     if not parts:
@@ -132,6 +132,194 @@ SECTOR_SOURCE_ATTRIBUTIONS = (
 
 def _is_public_synthetic(name: str) -> bool:
     return name == SYNTHETIC_DATASET or (name.startswith(SYNTHETIC_FAMILY) and _is_hub_name(name))
+
+
+FACT_LABELS = {
+    "synthetic_documents": "synthetic dataset records",
+    "export_documents": "export documents",
+    "keyword_list_terms": "keyword-list terms",
+    "train_documents": "training documents",
+    "test_documents": "held-out test documents",
+    "documents": "documents",
+    "folds": "folds",
+    "added_vocabulary": "added vocabulary entries",
+    "tokens": "tokens in the final vocabulary",
+    "tokenlearn_texts": "tokenlearn examples",
+    "pairs": "training pairs",
+}
+
+
+def _count(value: int | None, fallback: str = "all") -> str:
+    return fallback if value is None else f"{value:,}"
+
+
+def _join(items: Sequence[str]) -> str:
+    """'a', 'a and b', 'a, b and c'."""
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def training_data_section(config: RunConfig) -> str:
+    """The card's "Training data" section: which parts of the data went into which training step."""
+    synthetic, keywords, vocab = config.synthetic, config.keyword_lists, config.vocab
+    use_tokenlearn, use_pairs = config.tokenlearn.enabled, config.pairs.enabled
+    dash = "–"
+    rows = [
+        (
+            "Titles and descriptions",
+            "words",
+            'one text per document: "title. description. keywords"' if use_tokenlearn else dash,
+            "title -> description" if use_pairs else dash,
+        ),
+        (
+            "Keywords of the documents",
+            f"keywords used by at least {vocab.keyword_min_docs} documents" if vocab.include_keywords else dash,
+            "inside the document text" if use_tokenlearn else dash,
+            "keyword -> its document (title and description, without keywords)" if use_pairs else dash,
+        ),
+    ]
+    if synthetic.enabled and synthetic.use_fulltext:
+        rows.append((
+            "Full texts",
+            "words",
+            f"Markdown removed, split into chunks of up to {synthetic.fulltext_chunk_chars:,} characters"
+            if use_tokenlearn else dash,
+            "searched for keyword-list terms" if use_pairs and keywords.files and keywords.pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_metadata:
+        rows.append((
+            "Metadata labels",
+            "words",
+            "one text per document from its metadata classifications (subject, topic, education sector, target "
+            "group, level, content type, educational context and the sector-specific fields)"
+            if use_tokenlearn else dash,
+            "metadata text -> its document" if use_pairs and synthetic.metadata_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_questions:
+        limit = synthetic.max_questions_per_doc
+        rows.append((
+            f"Questions ({'all' if limit is None else f'up to {limit}'} per document)",
+            dash,
+            "one text per question" if use_tokenlearn else dash,
+            "question -> its document (title and description)" if use_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_answers:
+        rows.append((
+            "Answers",
+            dash,
+            "one text per answer" if use_tokenlearn else dash,
+            "question -> its answer" if use_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_search_queries:
+        rows.append((
+            "Search queries",
+            "words",
+            "one text per query" if use_tokenlearn else dash,
+            "query -> its document (title and description)" if use_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_learning_objectives:
+        rows.append((
+            "Learning objectives",
+            "words",
+            "one text per objective" if use_tokenlearn else dash,
+            "objective -> its document (title and description)" if use_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_entities:
+        limit = synthetic.max_entities_per_doc
+        rows.append((
+            "Named entities and key terms"
+            + ("" if synthetic.include_fictional_entities else ", without fictional ones")
+            + (f" (up to {limit} per document)" if limit is not None else ""),
+            f"names used by at least {vocab.keyword_min_docs} documents" if vocab.include_entities and vocab.include_keywords else dash,
+            f"names used by at least {synthetic.entity_min_docs} documents, with their spellings in the texts"
+            if use_tokenlearn else dash,
+            "name -> its document (title and description)" if use_pairs else dash,
+        ))
+    if keywords.files:
+        spellings = ["as written"] + (["lowercase"] if keywords.lowercase_inputs else []) + (
+            ["as noun base forms"] if keywords.lemma_inputs else []
+        )
+        rows.append((
+            "Keyword list",
+            "every term" if keywords.add_to_vocabulary else dash,
+            f"every term, {', '.join(spellings)}" if use_tokenlearn and keywords.tokenlearn else dash,
+            f"term -> up to {keywords.max_docs_per_keyword} documents that mention it"
+            if use_pairs and keywords.pairs else dash,
+        ))
+    wikipedia = config.wikipedia
+    if wikipedia.enabled:
+        part = "lead section" if wikipedia.field == "excerpt" else f"article text in chunks of up to {wikipedia.chunk_chars:,} characters"
+        articles = "all" if wikipedia.max_articles is None else _count(wikipedia.max_articles)
+        rows.append((
+            f"German Wikipedia ({articles} articles)",
+            "words" if wikipedia.add_to_vocabulary else dash,
+            f"one text per {part}" if use_tokenlearn and wikipedia.tokenlearn else dash,
+            "title -> its text" if use_pairs and wikipedia.pairs else dash,
+        ))
+    table = "\n".join(
+        ["| Data | Vocabulary | Tokenlearn (teacher embeddings as targets) | Pair fine-tuning |", "|---|---|---|---|"]
+        + [f"| {' | '.join(row)} |" for row in rows]
+    )
+
+    forms = ["base forms" if vocab.add_lemmas else "", "lowercase variants" if vocab.add_lowercase_variants else ""]
+    notes = [
+        f"- **Split:** {config.test_fraction:.0%} of the documents were held out for the evaluation; their texts "
+        "were used in no training step. Records of one topic and near-duplicate titles or descriptions are always "
+        "on the same side."
+        if not config.cross_validation.folds else
+        f"- **Split:** {config.cross_validation.folds}-fold cross-validation; records of one topic and near-duplicates "
+        "always share a fold.",
+        f"- **Vocabulary:** words that occur at least {vocab.min_word_count} times"
+        + (f", plus their {' and '.join(form for form in forms if form)}" if any(forms) else "")
+        + f"; at most {_count(vocab.max_vocab_size)} entries are added to the teacher's tokenizer.",
+    ]
+    if use_tokenlearn:
+        extras = (
+            (["the keyword-list terms"] if keywords.files and keywords.tokenlearn else [])
+            + (["the entity names"] if synthetic.enabled and synthetic.use_entities else [])
+            + (["the Wikipedia texts"] if wikipedia.enabled and wikipedia.tokenlearn else [])
+        )
+        notes.append(
+            f"- **Tokenlearn:** {_count(config.tokenlearn.max_texts)} document texts (randomly sampled from the "
+            "texts above)" + (f" plus {_join(extras)}" if extras else "")
+            + ". The targets are the teacher's embeddings of the original texts; " + (
+                f"{config.lemma_share:.0%} of the inputs were reduced to noun base forms, so the model works on "
+                "both spellings." if config.input_mode == "mixed" else f"inputs: {_input_mode_note(config)}."
+            )
+        )
+    if use_pairs:
+        notes.append(
+            f"- **Pair fine-tuning:** {_count(config.pairs.max_pairs)} pairs, randomly sampled from all pairs above, "
+            "contrastive with in-batch negatives."
+        )
+    if synthetic.enabled and all(_is_public_synthetic(name) for name in synthetic.dataset_names):
+        unused = (
+            ([] if synthetic.use_metadata else ["the metadata classifications"])
+            + ([] if synthetic.use_fulltext else ["the full texts"])
+            + ([] if synthetic.use_questions else ["the questions"])
+            + ([] if synthetic.use_answers else ["the answers"])
+            + ([] if synthetic.use_search_queries else ["the search queries"])
+            + ([] if synthetic.use_learning_objectives else ["the learning objectives"])
+            + (["the entities"] if not synthetic.use_entities else [] if synthetic.include_fictional_entities else ["fictional entities"])
+            + [
+                "the URIs of the classifications (the topic URI only groups the split)",
+                "working time",
+                "the special-needs and plain-language flags",
+                "the question types",
+                "operators and levels of the learning objectives",
+                "entity types and positions",
+                "the other DigComp fields and RVK notations",
+                "the generator, earlier-version and correction fields",
+            ]
+        )
+        notes.append(f"- **Not used:** {_join(unused)}.")
+    return "## Training data\n\nHow each part of the data was used:\n\n" + table + "\n\n" + "\n".join(notes) + "\n"
+
+
+def _fact_lines(facts: Mapping[str, object]) -> str:
+    return "\n".join(
+        f"- {FACT_LABELS.get(key, key)}: {f'{value:,}' if isinstance(value, int) else value}" for key, value in facts.items()
+    )
 
 
 def _synthetic_fields(config: RunConfig) -> list[str]:
@@ -338,7 +526,7 @@ def write_model_card(
     results = public_results(results, config.card.show_data_facts)
     teacher = _public_name(config.teacher.model_name)
     facts = facts if config.card.show_data_facts else {}
-    fact_lines = "\n".join(f"- {key}: {value}" for key, value in facts.items())
+    fact_lines = _fact_lines(facts)
     cv = results.get("cv")
     if cv:
         evaluation_note = (
@@ -368,6 +556,7 @@ embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
 
 {_vocabulary_note(config)}
 
+{training_data_section(config)}
 ## Training
 
 - Teacher: `{teacher}`
