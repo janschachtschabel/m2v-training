@@ -5,11 +5,11 @@
 Teacher: [Snowflake/snowflake-arctic-embed-l-v2.0](https://huggingface.co/Snowflake/snowflake-arctic-embed-l-v2.0)
 (Apache 2.0, 568M parameters, XLM-R tokenizer, CLS pooling, `query: ` prefix for queries only).
 
-Training data: all six synthetic datasets (CC BY 4.0, one schema, duplicates across them are dropped), optionally
-the Wikipedia leads (CC BY-SA 4.0), plus `data/keywords.txt` (terms only): the 50k dataset (all five sectors) and
+Training data: all six synthetic datasets (CC BY 4.0, one schema, duplicates across them are dropped), 1M
+Wikipedia leads (CC BY-SA 4.0), plus `data/keywords.txt` (terms only): the 50k dataset (all five sectors) and
 the per-sector datasets school-180k, university-100k, vocational-50k, adult-education-19k and early-childhood-5k
-from [JanSchachtschabel](https://huggingface.co/JanSchachtschabel); `wikipedia-de-einleitungen` only for
-`optional-512-wiki`.
+from [JanSchachtschabel](https://huggingface.co/JanSchachtschabel); `wikipedia-de-einleitungen` for all three
+models.
 
 ## What goes into training
 
@@ -22,7 +22,7 @@ from [JanSchachtschabel](https://huggingface.co/JanSchachtschabel); `wikipedia-d
 | learning objectives | yes | objective -> document | yes | – |
 | entities and key terms (no fictional ones) | terms of >= 2 documents, with lowercase, base-form and in-text spellings | name -> document (up to 15 per document) | no (normal vocabulary) | entity search (`entity_*`) |
 | classifications (subject, sector, content type, target group, level, occupation, learning venue, social form …) | one metadata text per document | metadata text -> document | yes | probes for subject, sector, content type, educational context, target group |
-| Wikipedia (m3 only) | 500,000 leads | title -> lead | no | – |
+| Wikipedia (all three models) | 1,000,000 leads | title -> lead | no | – |
 
 ## The series
 
@@ -43,7 +43,8 @@ Shared: tokenlearn on up to 6M texts (every document keeps its main text), up to
 learning rate 1e-3; pair training on up to 4M pairs, up to 20 epochs, patience 3, learning rate 1e-4; mixed input
 (half raw, half noun base forms), SIF 1e-4; one 5 % test split (grouped by topic, also across datasets, about 20,000
 documents); 5,000 keyword, question and search queries, 10,000 title pairs, up to 100,000 probe training documents.
-`optional-512-wiki.json` is the standard profile plus 1M Wikipedia leads, to measure "more data" against it.
+All three add 1M random Wikipedia leads (up to 600 chars) as extra tokenlearn texts outside the cap and as title ->
+lead pairs; they add no vocabulary and are never evaluated.
 
 Every model is compared on the same test split with the teacher itself, `intfloat/multilingual-e5-small`,
 `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `minishlab/potion-multilingual-128M`,
@@ -66,6 +67,7 @@ Every model is compared on the same test split with the teacher itself, `intfloa
 From `m2vtrain prepare` on the GPU PC (2026-12-26): 411,411 documents (390,660 train, 20,751 test), about 30 training
 texts per document and 17.9M possible pairs. Caps raised on 2026-12-26 to 6M texts and 4M pairs for all three models.
 All profiles share one teacher store. With the Qwen3-4B rates on the same hardware (18 tokenlearn, 15 pair epochs):
-standard 512 about 19.5 h, small 256 about 16.5 h, max 1024 about 22.5 h, plus 2–4 h teacher embeddings once; int8
-sizes 282 / 123 / 666 MB. With `start-arctic` the standard model is done after about 22–24 h, max after 25–27 h and
-the whole series after about 38–40 h.
+standard 512 about 21 h, small 256 about 17.5 h, max 1024 about 24 h (1M Wikipedia leads included), plus 2.5–4.5 h
+teacher embeddings once; int8
+sizes 282 / 123 / 666 MB. With `start-arctic` the standard model is done after about 24–26 h, max after 27–29 h and
+the whole series after about 41–43 h.

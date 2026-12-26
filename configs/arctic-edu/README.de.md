@@ -6,7 +6,7 @@ Lehrer: [Snowflake/snowflake-arctic-embed-l-v2.0](https://huggingface.co/Snowfla
 (Apache 2.0, 568M Parameter, XLM-R-Tokenizer, CLS-Pooling, Präfix `query: ` nur für Anfragen).
 
 Trainingsdaten: alle sechs synthetischen Datensätze (CC BY 4.0, gleiches Schema, Duplikate zwischen ihnen werden
-entfernt), optional die Wikipedia-Einleitungen (CC BY-SA 4.0), dazu `data/keywords.txt` (nur Begriffe):
+entfernt), 1 Mio. Wikipedia-Einleitungen (CC BY-SA 4.0), dazu `data/keywords.txt` (nur Begriffe):
 
 | Datensatz | Bereich |
 |---|---|
@@ -16,7 +16,7 @@ entfernt), optional die Wikipedia-Einleitungen (CC BY-SA 4.0), dazu `data/keywor
 | […-vocational-50k](https://huggingface.co/datasets/JanSchachtschabel/synthetic-german-educational-materials-vocational-50k) | Berufliche Bildung |
 | […-adult-education-19k](https://huggingface.co/datasets/JanSchachtschabel/synthetic-german-educational-materials-adult-education-19k) | Erwachsenenbildung |
 | […-early-childhood-5k](https://huggingface.co/datasets/JanSchachtschabel/synthetic-german-educational-materials-early-childhood-5k) | Frühkindliche Bildung |
-| [wikipedia-de-einleitungen](https://huggingface.co/datasets/JanSchachtschabel/wikipedia-de-einleitungen) | nur `optional-512-wiki` |
+| [wikipedia-de-einleitungen](https://huggingface.co/datasets/JanSchachtschabel/wikipedia-de-einleitungen) | alle drei Modelle: 1 Mio. Einleitungen (CC BY-SA 4.0) |
 
 ## Was aus den Datensätzen ins Training geht
 
@@ -29,7 +29,7 @@ entfernt), optional die Wikipedia-Einleitungen (CC BY-SA 4.0), dazu `data/keywor
 | Lernziele | ja | Lernziel → Dokument | ja | – |
 | Entitäten und Fachbegriffe (ohne erfundene) | Begriffe aus ≥ 2 Dokumenten, mit Klein-, Grund- und Textschreibweisen | Name → Dokument (bis 15 pro Dokument) | nein (normales Vokabular) | Entitäten-Suche (`entity_*`) |
 | Klassifikationen (Fach, Bereich, Materialart, Zielgruppe, Stufe, Beruf, Lernort, Sozialform …) | ein Metadaten-Text pro Dokument | Metadaten-Text → Dokument | ja | Proben für Fach, Bereich, Materialart, Bildungskontext, Zielgruppe |
-| Wikipedia (nur m3) | 500.000 Einleitungen | Titel → Einleitung | nein | – |
+| Wikipedia (alle drei Modelle) | 1.000.000 Einleitungen | Titel → Einleitung | nein | – |
 
 ## Die Serie
 
@@ -51,8 +51,9 @@ Für alle drei gleich: Tokenlearn mit bis zu 6 Mio. Texten (der Haupttext jedes 
 Geduld 3, Lernrate 1e-4; Eingabe gemischt (Hälfte Rohtext, Hälfte Nomen-Grundformen), SIF 1e-4; einzelner Testteil
 von 5 % (nach Thema getrennt, auch über Datensätze hinweg, rund 20.000 Dokumente); Evaluation mit 5.000 Keyword-,
 5.000 Fragen- und 5.000 Suchanfragen-Queries, 10.000 Titelpaaren und bis zu 100.000 Trainingsdokumenten für die
-Proben. `optional-512-wiki.json` ist das Standard-Profil plus 1 Mio. Wikipedia-Einleitungen; es misst den Hebel
-„mehr Daten“ gegen das Standard-Modell.
+Proben. Dazu kommen in allen drei Modellen 1 Mio. zufällig gezogene Wikipedia-Einleitungen (bis 600 Zeichen) als
+zusätzliche Lerntexte außerhalb der Obergrenze und als Paare Titel → Einleitung; sie erweitern das Vokabular nicht und
+werden nie evaluiert (Jans Entscheidung vom 26.12.: Weltwissen und echte Eigennamen für echte Anfragen).
 
 Verglichen wird jedes Modell auf demselben Testteil mit dem Lehrer selbst, `intfloat/multilingual-e5-small`,
 `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `minishlab/potion-multilingual-128M`,
@@ -104,14 +105,14 @@ Tokenlearn- und 15 Paar-Epochen; mit mehr Daten pro Epoche stoppt das Training o
 
 | Schritt | Standard 512 | Klein 256 | Max. 1024 |
 |---|---|---|---|
-| Lehrer-Embeddings (einmal für alle, beide GPUs) | 2–4 h | aus dem Cache | aus dem Cache |
+| Lehrer-Embeddings (einmal für alle, beide GPUs, ~7 Mio. Texte) | 2,5–4,5 h | aus dem Cache | aus dem Cache |
 | Destillation | 10 min | 10 min | 10 min |
-| Tokenlearn (~6,4 Mio. Beispiele) | ~8,8 h | ~7,3 h | ~10,3 h |
+| Tokenlearn (~7,4 Mio. Beispiele inkl. Wikipedia) | ~10,2 h | ~8,4 h | ~11,9 h |
 | Paar-Training (4 Mio. Paare) | ~9,0 h | ~7,5 h | ~10,5 h |
 | Evaluation | 1,5 h | 1,5 h | 1,5 h |
-| **zusammen ohne Lehrer** | **~19,5 h** | **~16,5 h** | **~22,5 h** |
+| **zusammen ohne Lehrer** | **~21 h** | **~17,5 h** | **~24 h** |
 | Modellgröße (int8) | 282 MB | 123 MB | 666 MB |
 
-Mit `start-arctic` ist das Standard-Modell nach etwa 22–24 Stunden fertig, Max. Qualität auf GPU 1 nach etwa
-25–27 Stunden und die ganze Serie mit dem Klein-Modell auf GPU 0 nach etwa 38–40 Stunden. Die echte Lehrer-Rate zeigt
+Mit `start-arctic` ist das Standard-Modell nach etwa 24–26 Stunden fertig, Max. Qualität auf GPU 1 nach etwa
+27–29 Stunden und die ganze Serie mit dem Klein-Modell auf GPU 0 nach etwa 41–43 Stunden. Die echte Lehrer-Rate zeigt
 der erste Lauf im Log (`Teacher part: … texts/s`).

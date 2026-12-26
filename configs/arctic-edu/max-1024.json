@@ -33,7 +33,14 @@
     "max_documents": null
   },
   "wikipedia": {
-    "enabled": false
+    "enabled": true,
+    "dataset": "JanSchachtschabel/wikipedia-de-einleitungen",
+    "field": "excerpt",
+    "max_articles": 1000000,
+    "min_chars": 80,
+    "tokenlearn": true,
+    "pairs": true,
+    "add_to_vocabulary": false
   },
   "keyword_lists": {
     "files": [
