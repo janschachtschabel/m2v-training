@@ -12,7 +12,7 @@ from pathlib import Path
 from m2vtrain.data import DataOptions
 from m2vtrain.evaluate import EvalOptions
 from m2vtrain.lemma import InputMode
-from m2vtrain.sources import KeywordListOptions, SyntheticOptions
+from m2vtrain.sources import KeywordListOptions, SyntheticOptions, WikipediaOptions
 from m2vtrain.targets import TeacherOptions
 from m2vtrain.train import TrainOptions
 from m2vtrain.vocab import VocabOptions
@@ -97,6 +97,7 @@ class RunConfig:
     name: str
     data_files: tuple[str, ...] = ()
     synthetic: SyntheticOptions = SyntheticOptions()
+    wikipedia: WikipediaOptions = WikipediaOptions()
     keyword_lists: KeywordListOptions = KeywordListOptions()
     data: DataOptions = DataOptions()
     test_fraction: float = 0.05

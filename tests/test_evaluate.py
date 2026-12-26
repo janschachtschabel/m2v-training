@@ -233,3 +233,65 @@ def test_local_folder_without_model_config_is_rejected(tmp_path):
 
     with pytest.raises(FileNotFoundError):
         is_model2vec(str(tmp_path))  # exists, but holds no model
+
+
+def _extended(n_per_word: int = 4) -> pd.DataFrame:
+    df = _frame(n_per_word)
+    words = [title.split()[0].lower() for title in df["title"]]
+    df["search_queries"] = [[f"{word} nummer"] for word in words]
+    df["entities"] = [[word.capitalize()] for word in words]
+    df["labels"] = [{"content_type": ["Quiz" if word in WORDS[:5] else "Video"]} for word in words]
+    return df
+
+
+def test_search_and_entity_retrieval_separate_good_from_random_encoder():
+    from m2vtrain.evaluate import entity_retrieval, search_retrieval
+
+    df = _extended()
+    options = EvalOptions()
+
+    def random_encoder(texts):  # independent of the texts' content, different for queries and documents
+        return np.random.RandomState(sum(map(len, texts)) % 1000).randn(len(texts), 16).astype(np.float32)
+
+    good, bad = search_retrieval(bag_of_words, df, options), search_retrieval(random_encoder, df, options)
+    assert good["search_queries"] == len(df) and good["search_mrr@10"] > bad["search_mrr@10"]
+    good, bad = entity_retrieval(bag_of_words, df, options), entity_retrieval(random_encoder, df, options)
+    assert good["entity_queries"] == len(WORDS) and good["entity_ndcg@10"] > bad["entity_ndcg@10"]
+    assert search_retrieval(bag_of_words, _frame(), options) == {}  # data without search queries
+
+
+def test_label_probes_score_configured_fields():
+    from m2vtrain.evaluate import label_probes
+
+    df = _extended(n_per_word=6)
+    options = EvalOptions(min_examples_per_subject=5, probe_fields=("content_type", "missing"))
+    result = label_probes(bag_of_words, df, df, options)
+    assert result["content_type_macro_f1"] > 0.9 and result["missing_classes"] == 0
+    assert label_probes(bag_of_words, df, df, EvalOptions()) == {}
+
+
+def test_prompted_encoder_prefixes_queries_and_documents_also_in_lemma_mode():
+    from m2vtrain.evaluate import known_prompts, prompted, queries_of
+
+    seen = []
+    encode = prompted(lambda texts: seen.extend(texts) or bag_of_words(texts), "query: ", "passage: ")
+    lemma = with_input_mode(encode, InputMode.LEMMA)
+    lemma(["Die Brüche"])
+    queries_of(lemma)(["brüche"])
+    assert seen == ["passage: Bruch", "query: Bruch"]
+    assert known_prompts("intfloat/multilingual-e5-small") == ("query: ", "passage: ")
+    assert known_prompts("Snowflake/snowflake-arctic-embed-l-v2.0") == ("query: ", "")
+    assert known_prompts("minishlab/potion-multilingual-128M") == ("", "")
+    assert prompted(bag_of_words, "", "") is bag_of_words
+
+
+def test_evaluate_embeds_test_documents_once_per_input():
+    calls = []
+
+    def counting(texts):
+        calls.append(tuple(texts))
+        return bag_of_words(texts)
+
+    df = _extended()
+    evaluate(counting, df, df, EvalOptions(min_examples_per_subject=2))
+    assert len(calls) == len(set(calls))  # the same documents (retrieval tasks, probes) are embedded once

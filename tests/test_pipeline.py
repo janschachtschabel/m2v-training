@@ -1,3 +1,4 @@
+import dataclasses
 import json
 
 import pytest
@@ -416,3 +417,92 @@ def test_cli_compare_prints_cv_runs_with_spread(tmp_path, capsys):
     assert main(["compare", str(run)]) == 0
     out = capsys.readouterr().out
     assert "| a | BAAI/bge-m3 | 3 | abcdef12 | 0.400 ± 0.010 |" in out and "tfidf" in out
+
+
+def _extended_config(tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path, **overrides):
+    synthetic = {
+        "enabled": True,
+        "datasets": [str(synthetic_dataset), str(sector_dataset)],
+        "use_answers": True,
+        "use_metadata": True,
+        "metadata_pairs": True,
+        "use_search_queries": True,
+        "use_learning_objectives": True,
+        "use_entities": True,
+        "entity_min_docs": 2,
+    }
+    return _synthetic_config(
+        tiny_teacher,
+        synthetic_dataset,
+        tmp_path,
+        synthetic=synthetic,
+        wikipedia={"enabled": True, "dataset": str(wikipedia_dataset), "max_articles": 20},
+        teacher={"model_name": tiny_teacher, "device": "cpu", "max_seq_length": 64, "cache_dtype": "float16",
+                 "query_prefix": "query: "},
+        vocab={"min_word_count": 2, "keyword_min_docs": 2, "include_entities": True},
+        eval={"min_examples_per_subject": 5, "probe_fields": ["content_type", "education_sector"]},
+        evaluate_teacher=True,
+        quantize_to="int8",
+        **overrides,
+    )
+
+
+def test_pipeline_with_sector_datasets_wikipedia_and_all_fields(
+    tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path
+):
+    config = _extended_config(tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path)
+    run_dir = tmp_path / "runs" / "x1"
+
+    model_dir = run_pipeline(config, run_dir)
+
+    results = json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))
+    raw = results["model"]["raw"]
+    assert raw["search_queries"] > 0 and "search_mrr@10" in raw
+    assert "entity_ndcg@10" in raw and "education_sector_macro_f1" in raw
+    assert "search_mrr@10" in results["baselines"]["teacher"]["raw"]
+    assert results["facts"]["synthetic_documents"] == 100 and results["facts"]["wikipedia_texts"] == 20
+    vocabulary = (run_dir / "vocabulary.txt").read_text(encoding="utf-8").splitlines()
+    assert "Pythagoras" in vocabulary  # entity counted as keyword
+    card = (model_dir / "README.md").read_text(encoding="utf-8")
+    assert "CC BY-SA 4.0" in card and "search queries" in card and "search_mrr@10" in card
+
+
+def test_prepare_counts_a_run_and_embed_fills_the_cache_for_it(
+    tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path, monkeypatch
+):
+    from m2vtrain import targets
+    from m2vtrain.plan import Throughput, embed_runs, estimate, prepare_run
+
+    config = _extended_config(tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path)
+    other = RunConfig.from_dict({**config.to_dict(), "name": "other", "pca_dims": 8})
+
+    report, inputs = prepare_run(config, token_sample=50)
+    assert report["documents"] == 100 and report["documents_per_sector"]["Berufliche Bildung"] == 40
+    assert report["teacher_texts_cached"] == 0 and report["teacher_texts_to_encode"] == report["teacher_texts_distinct"]
+    assert report["pairs"] > 0 and report["tokens"]["mean_tokens"] > 1 and report["added_vocabulary"] > 0
+    assert report["model_tokens_upper_bound"] > report["added_vocabulary"] and "model_size_mb" in report
+    hours = estimate(report, config, Throughput(), gpus_for_teacher=2)
+    assert hours["total"] > 0 and hours["total_upper_bound"] >= hours["total"]
+
+    summary = embed_runs([config, other])  # same teacher setup: one pass for both
+    assert len(summary) == 1 and next(iter(summary.values()))["runs"] == ["synth", "other"]
+    assert prepare_run(config, tokenize=False, vocabulary=False)[0]["teacher_texts_to_encode"] == 0
+
+    def fail(*args, **kwargs):
+        raise AssertionError("the run must use the embeddings computed by embed")
+
+    monkeypatch.setattr(targets, "load_teacher", fail)
+    run_pipeline(dataclasses.replace(other, evaluate_teacher=False), tmp_path / "runs" / "x2")
+
+
+def test_cli_prepare_writes_a_report(tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path, capsys):
+    config = _extended_config(tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path)
+    path = save_config(config, tmp_path / "c.json")
+    output = tmp_path / "report.json"
+
+    assert main(["prepare", str(path), "--no-vocabulary", "--token-sample", "20", "--output", str(output)]) == 0
+
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["runs"][0]["name"] == "synth" and report["runs"][0]["estimate_hours"]["total"] > 0
+    assert next(iter(report["combined_teacher_work"].values()))["to_encode"] > 0
+    assert "Tokenlearn:" in capsys.readouterr().out

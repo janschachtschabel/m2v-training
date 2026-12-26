@@ -10,7 +10,10 @@ from m2vtrain.sources import (
     chunk_text,
     keyword_mentions,
     load_keyword_lists,
+    WikipediaOptions,
     load_synthetic,
+    load_wikipedia,
+    metadata_text,
     read_keyword_file,
     strip_markdown,
     synthetic_files,
@@ -39,7 +42,7 @@ def test_load_synthetic_builds_metadata_text(synthetic_dataset):
     assert load_synthetic(options).iloc[0]["metadata"] == ""
 
     df = load_synthetic(SyntheticOptions(dataset=str(synthetic_dataset), splits=("train",), use_metadata=True))
-    assert df.iloc[0]["metadata"] == "Fach: Mathematik. Thema: Bruch Thema 0"
+    assert df.iloc[0]["metadata"] == "Fach: Mathematik. Thema: Bruch Thema 0. Bildungsbereich: Schule"
 
 
 def test_synthetic_split_selection_and_limits(synthetic_dataset):
@@ -109,3 +112,51 @@ def test_with_document_columns_adds_empty_extras():
     out = with_document_columns(df, "export")
     assert list(out.columns) == DOCUMENT_COLUMNS
     assert out.iloc[0]["questions"] == [] and out.iloc[0]["group"] == "" and out.iloc[0]["source"] == "export"
+
+
+def test_load_synthetic_reads_several_datasets_and_drops_duplicates(synthetic_dataset, sector_dataset):
+    df = load_synthetic(SyntheticOptions(datasets=(str(synthetic_dataset), str(sector_dataset))))
+    assert len(df) == 60 + 40  # the sector dataset's copy of the first 50k record is dropped
+    assert df["id"].is_unique
+
+
+def test_load_synthetic_maps_queries_objectives_entities_and_labels(sector_dataset):
+    options = SyntheticOptions(dataset=str(sector_dataset), use_learning_objectives=True, use_metadata=True)
+    row = load_synthetic(options).iloc[1]  # first own record (row 0 is the copied 50k record)
+    assert row["search_queries"] == ["bruch betrieb", "bruch ausbildung 0"]
+    assert row["objectives"] == ["Bruch im Betrieb anwenden"]
+    assert row["entities"] == ["Pythagoras", "Bruch"]  # the fictional company is left out
+    assert row["entity_forms"] == [("Bruch", "Bruchs")]
+    labels = row["labels"]
+    assert labels["education_sector"] == ["Berufliche Bildung"] and labels["content_type"] == ["Fallstudie"]
+    assert "discipline" not in labels  # same as subject
+    assert labels["level"] == ["DQR 4"] and "learning_venue" not in labels  # None is left out
+    assert row["metadata"].startswith("Fach: Mathematik. Thema: Bruch Beruf 0")
+    assert "Bildungsbereich: Berufliche Bildung" in row["metadata"] and "Textsorte: Text" in row["metadata"]
+
+    with_fictional = load_synthetic(
+        SyntheticOptions(dataset=str(sector_dataset), include_fictional_entities=True, max_entities_per_doc=2)
+    ).iloc[1]
+    assert with_fictional["entities"] == ["Pythagoras", "Bruch"]  # capped at two
+    assert load_synthetic(SyntheticOptions(dataset=str(sector_dataset))).iloc[1]["objectives"] == []
+
+
+def test_metadata_text_keeps_field_order():
+    assert metadata_text({"content_type": ["Quiz"], "subject": ["Physik", "Chemie"]}) == "Fach: Physik, Chemie. Materialart: Quiz"
+
+
+def test_load_wikipedia_samples_and_chunks(wikipedia_dataset):
+    excerpts = load_wikipedia(WikipediaOptions(enabled=True, dataset=str(wikipedia_dataset), max_articles=10))
+    assert len(excerpts) == 10 and list(excerpts.columns) == ["title", "text"]
+    assert "Kurz" not in set(excerpts["title"])  # shorter than min_chars
+    chunks = load_wikipedia(
+        WikipediaOptions(enabled=True, dataset=str(wikipedia_dataset), field="text", chunk_chars=300, max_articles=None)
+    )
+    assert len(chunks) > 30 and chunks["text"].str.len().max() <= 300
+
+
+def test_wikipedia_options_validate():
+    with pytest.raises(ValueError):
+        WikipediaOptions(field="body")
+    with pytest.raises(ValueError):
+        WikipediaOptions(max_articles=0)

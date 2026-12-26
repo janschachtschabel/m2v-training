@@ -1,9 +1,15 @@
-"""Openly licensed data sources: the synthetic German education dataset and plain keyword lists.
+"""Openly licensed data sources: the synthetic German education datasets, German Wikipedia leads and plain
+keyword lists.
 
-Both produce data that can be documented and published alongside a model:
+All produce data that can be documented and published alongside a model:
 
-- `load_synthetic` reads `JanSchachtschabel/synthetic-german-educational-materials-50k` (CC BY 4.0, LLM-written
-  texts) from the Hugging Face Hub or a local copy and maps it to the internal document layout.
+- `load_synthetic` reads one or more of the `JanSchachtschabel/synthetic-german-educational-materials-*`
+  datasets (CC BY 4.0, LLM-written texts; all share one column schema) from the Hugging Face Hub or local copies
+  and maps them to the internal document layout, including search queries, learning objectives, named entities
+  and the metadata classifications.
+- `load_wikipedia` reads `JanSchachtschabel/wikipedia-de-einleitungen` (CC BY-SA 4.0, lead sections of German
+  Wikipedia articles) as extra general-language texts for tokenlearn and title -> lead pairs; they never enter
+  the evaluation.
 - `load_keyword_lists` reads plain term lists (one keyword per line). Such a list holds only terms, no
   documents; `extract_keyword_list` builds one from local metadata exports.
 """
@@ -13,7 +19,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,9 +32,52 @@ logger = logging.getLogger(__name__)
 
 SYNTHETIC_DATASET = "JanSchachtschabel/synthetic-german-educational-materials-50k"
 SYNTHETIC_LICENSE = "cc-by-4.0"
+WIKIPEDIA_DATASET = "JanSchachtschabel/wikipedia-de-einleitungen"
+WIKIPEDIA_LICENSE = "cc-by-sa-4.0"
 # Optional document columns besides PREPARED_COLUMNS; WLO rows get empty values.
-EXTRA_COLUMNS = ("fulltext", "questions", "answers", "metadata", "group", "source")
+# `entities`: names of the record's (non-fictional) named entities and key terms; `entity_forms`: (name, surface
+# form) pairs where the full text spells an entity differently (inflected, abbreviated); `labels`: metadata
+# classifications per field (lists of strings), e.g. {"content_type": ["Arbeitsblatt"]}, for the label probes.
+LIST_COLUMNS = ("questions", "answers", "search_queries", "objectives", "entities", "entity_forms")
+EXTRA_COLUMNS = (
+    "fulltext", "questions", "answers", "search_queries", "objectives", "entities", "entity_forms", "metadata",
+    "labels", "group", "source",
+)
 DOCUMENT_COLUMNS = [*PREPARED_COLUMNS, *EXTRA_COLUMNS]
+# Metadata fields of the synthetic datasets, with the German label used in the metadata training text. The first
+# six keep the order of earlier versions; fields a record leaves empty are skipped.
+METADATA_FIELDS = (
+    ("subject", "Fach"),
+    ("topic", "Thema"),
+    ("target_group", "Zielgruppe"),
+    ("level", "Bildungsstufe"),
+    ("content_type", "Materialart"),
+    ("educational_context", "Bildungskontext"),
+    ("education_sector", "Bildungsbereich"),
+    ("discipline", "Fachgebiet"),
+    ("curriculum", "Lehrplan"),
+    ("occupation", "Beruf"),
+    ("competence", "Kompetenz"),
+    ("teaching_level", "Anspruchsniveau"),
+    ("text_type", "Textsorte"),
+    ("media_form", "Medienform"),
+    ("didactic_function", "Didaktische Funktion"),
+    ("cognitive_level", "Kognitive Stufe"),
+    ("social_form", "Sozialform"),
+    ("learning_venue", "Lernort"),
+    ("programme_area", "Programmbereich"),
+    ("event_format", "Veranstaltungsformat"),
+    ("early_childhood_area", "Bildungsbereich Kita"),
+    ("cross_cutting_topic", "Querschnittsthema"),
+    ("digcomp_competence", "DigComp-Kompetenz"),
+)
+SECTOR_NAMES = {
+    "school": "Schule",
+    "higher_education": "Hochschule",
+    "vocational": "Berufliche Bildung",
+    "adult_education": "Erwachsenenbildung",
+    "early_childhood": "Frühkindliche Bildung",
+}
 _MARKDOWN = re.compile(r"(^|\s)[#>*_`|-]+(?=\s)|[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}", re.MULTILINE)
 _SPACES = re.compile(r"[ \t]+")
 _HUB_ID = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+")
@@ -38,13 +87,23 @@ _HUB_ID = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+")
 class SyntheticOptions:
     """How the synthetic dataset is read.
 
-    `dataset` is a Hub dataset id, a local folder with parquet files or a single parquet file. All splits are
-    read by default; train/test separation is done by `m2vtrain` itself (grouped by topic), so every record can
-    serve for training in k-fold cross-validation.
+    `dataset` is a Hub dataset id, a local folder with parquet files or a single parquet file; `datasets` lists
+    several of them (same column schema, e.g. the per-sector datasets) and then replaces `dataset`. All splits
+    are read by default; train/test separation is done by `m2vtrain` itself (grouped by topic), so every record
+    can serve for training in k-fold cross-validation. With `deduplicate`, records whose id or normalized title
+    and description already occurred in an earlier dataset are dropped (the sector datasets may extend the 50k
+    dataset).
+
+    `use_search_queries`, `use_learning_objectives` and `use_entities` add those fields as tokenlearn texts and
+    query -> document pairs. Fictional entities (invented names in the generated texts) are left out unless
+    `include_fictional_entities`; `max_entities_per_doc` caps them per record (null: all). Entity names used by
+    at least `entity_min_docs` records also become tokenlearn terms (with their surface forms in the texts as
+    spelling variants), at most `max_entity_terms` of them, the most frequent first.
     """
 
     enabled: bool = False
     dataset: str = SYNTHETIC_DATASET
+    datasets: tuple[str, ...] = ()
     revision: str | None = None
     splits: tuple[str, ...] = ("train", "validation", "test")
     use_fulltext: bool = True
@@ -54,16 +113,70 @@ class SyntheticOptions:
     use_answers: bool = False
     # One extra training text per document from subject, topic, target group, level and material type.
     use_metadata: bool = False
+    # One pair per document: metadata text -> document (with use_metadata), for faceted queries.
+    metadata_pairs: bool = False
+    use_search_queries: bool = False
+    use_learning_objectives: bool = False
+    use_entities: bool = False
+    include_fictional_entities: bool = False
+    max_entities_per_doc: int | None = None
+    entity_min_docs: int = 2
+    max_entity_terms: int | None = None
+    deduplicate: bool = True
     max_documents: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "splits", tuple(self.splits))
+        object.__setattr__(self, "datasets", tuple(str(item) for item in self.datasets))
+        if self.max_entities_per_doc is not None and self.max_entities_per_doc < 1:
+            raise ValueError("synthetic.max_entities_per_doc must be at least 1 (or null for all).")
+        if self.max_entity_terms is not None and self.max_entity_terms < 1:
+            raise ValueError("synthetic.max_entity_terms must be at least 1 (or null for all).")
+        if self.entity_min_docs < 1:
+            raise ValueError("synthetic.entity_min_docs must be at least 1.")
         if self.fulltext_chunk_chars < 200:
             raise ValueError(f"synthetic.fulltext_chunk_chars must be at least 200, got {self.fulltext_chunk_chars}.")
         if self.max_questions_per_doc is not None and self.max_questions_per_doc < 1:
             raise ValueError("synthetic.max_questions_per_doc must be at least 1 (or null for all).")
         if self.max_documents is not None and self.max_documents < 1:
             raise ValueError("synthetic.max_documents must be at least 1 (or null for all).")
+
+    @property
+    def dataset_names(self) -> tuple[str, ...]:
+        """The datasets to read: `datasets` if given, else `dataset`."""
+        return self.datasets or (self.dataset,)
+
+
+@dataclass(frozen=True)
+class WikipediaOptions:
+    """Lead sections of German Wikipedia articles as extra general-language training data.
+
+    `field` is "excerpt" (at most 600 characters, cut at a sentence end) or "text" (the cleaned lead, up to
+    5,000 characters, split into chunks of `chunk_chars`). `max_articles` articles are sampled (seeded); texts
+    shorter than `min_chars` are skipped. The texts become tokenlearn examples (`tokenlearn`) and title -> text
+    pairs (`pairs`); `add_to_vocabulary` also counts their words for the vocabulary (off by default: the many
+    proper names would push education words out of a capped vocabulary). Wikipedia texts are training data of
+    every fold and never part of the evaluation.
+    """
+
+    enabled: bool = False
+    dataset: str = WIKIPEDIA_DATASET
+    revision: str | None = None
+    field: str = "excerpt"
+    max_articles: int | None = 300_000
+    chunk_chars: int = 1200
+    min_chars: int = 80
+    tokenlearn: bool = True
+    pairs: bool = True
+    add_to_vocabulary: bool = False
+
+    def __post_init__(self) -> None:
+        if self.field not in ("excerpt", "text"):
+            raise ValueError(f"wikipedia.field must be 'excerpt' or 'text', got {self.field!r}.")
+        if self.max_articles is not None and self.max_articles < 1:
+            raise ValueError("wikipedia.max_articles must be at least 1 (or null for all).")
+        if self.chunk_chars < 200:
+            raise ValueError(f"wikipedia.chunk_chars must be at least 200, got {self.chunk_chars}.")
 
 
 @dataclass(frozen=True)
@@ -103,36 +216,43 @@ def _split_of(path: Path) -> str:
     return path.name.split("-")[0].split(".")[0]
 
 
-def synthetic_files(options: SyntheticOptions) -> list[Path]:
-    """Parquet files of the selected splits, downloaded from the Hub when `dataset` is no local path.
+def parquet_files(dataset: str, splits: Sequence[str], revision: str | None = None) -> list[Path]:
+    """Parquet files of the selected splits of `dataset` (Hub id, local folder or single file), downloaded from
+    the Hub when `dataset` is no local path.
 
     :raises FileNotFoundError: if no parquet file of the selected splits is found.
     """
-    local = Path(options.dataset).expanduser()
+    local = Path(dataset).expanduser()
     if local.is_file():
         files = [local]
     elif local.is_dir():
         files = sorted(local.rglob("*.parquet"))
-    elif not _HUB_ID.fullmatch(options.dataset):
-        raise FileNotFoundError(f"Synthetic dataset not found: {options.dataset}")
+    elif not _HUB_ID.fullmatch(dataset):
+        raise FileNotFoundError(f"Dataset not found: {dataset}")
     else:
         from huggingface_hub import HfApi, hf_hub_download
 
         names = [
             name
-            for name in HfApi().list_repo_files(options.dataset, repo_type="dataset", revision=options.revision)
+            for name in HfApi().list_repo_files(dataset, repo_type="dataset", revision=revision)
             if name.endswith(".parquet")
         ]
-        names = [name for name in names if _split_of(Path(name)) in options.splits]
-        files = [
-            Path(hf_hub_download(options.dataset, name, repo_type="dataset", revision=options.revision)) for name in sorted(names)
-        ]
+        names = [name for name in names if _split_of(Path(name)) in splits]
+        files = [Path(hf_hub_download(dataset, name, repo_type="dataset", revision=revision)) for name in sorted(names)]
     if not local.is_file():  # a single file given explicitly is read whatever its name
-        order = {split: index for index, split in enumerate(options.splits)}
+        order = {split: index for index, split in enumerate(splits)}
         files = sorted((path for path in files if _split_of(path) in order), key=lambda path: (order[_split_of(path)], path.name))
     if not files:
-        raise FileNotFoundError(f"No parquet files for splits {list(options.splits)} in {options.dataset}")
+        raise FileNotFoundError(f"No parquet files for splits {list(splits)} in {dataset}")
     return files
+
+
+def synthetic_files(options: SyntheticOptions, dataset: str | None = None) -> list[Path]:
+    """Parquet files of the selected splits of one synthetic dataset (default: `options.dataset`).
+
+    :raises FileNotFoundError: if no parquet file of the selected splits is found.
+    """
+    return parquet_files(dataset or options.dataset, options.splits, options.revision)
 
 
 def _as_list(value) -> list:
@@ -200,43 +320,105 @@ def _clean_text(value) -> str:
     return "" if text.lower() in {"nan", "none", "<na>"} else text
 
 
-def _metadata_text(
-    subjects: Sequence[str],
-    topic: str,
-    target_group: Sequence[str],
-    level: str,
-    content_type: Sequence[str],
-    context: Sequence[str],
-) -> str:
-    """Structured dataset metadata as one training text (German labels, empty parts left out)."""
-    def joined(values: Sequence[str]) -> str:
-        return ", ".join(item for item in (_clean_text(value) for value in values) if item)
+def _strings(value) -> list[str]:
+    """A metadata cell (string, list, array or null) as a list of non-empty strings."""
+    return [text for text in (_clean_text(item) for item in _as_list(value)) if text]
 
-    parts = [
-        f"{label}: {value}"
-        for label, value in (
-            ("Fach", joined(subjects)),
-            ("Thema", _clean_text(topic)),
-            ("Zielgruppe", joined(target_group)),
-            ("Bildungsstufe", _clean_text(level)),
-            ("Materialart", joined(content_type)),
-            ("Bildungskontext", joined(context)),
-        )
-        if value
-    ]
-    return ". ".join(parts)
+
+def _labels(row: Mapping) -> dict[str, list[str]]:
+    """The record's metadata classifications per METADATA_FIELDS name; empty fields are left out.
+
+    `education_sector` is stored with its German name (e.g. "Hochschule"); `discipline` is left out where it only
+    repeats `subject`.
+    """
+    labels: dict[str, list[str]] = {}
+    for name, _ in METADATA_FIELDS:
+        values = _strings(row.get(name))
+        if name == "education_sector":
+            values = [SECTOR_NAMES.get(value, value) for value in values]
+        if name == "discipline" and values == labels.get("subject"):
+            continue
+        if values:
+            labels[name] = list(dict.fromkeys(values))
+    return labels
+
+
+def metadata_text(labels: Mapping[str, Sequence[str]]) -> str:
+    """Metadata classifications as one training text: 'Fach: Mathematik. Thema: Bruch. Materialart: ...'."""
+    return ". ".join(
+        f"{label}: {', '.join(labels[name])}" for name, label in METADATA_FIELDS if labels.get(name)
+    )
+
+
+def _questions_of(items) -> list[str]:
+    return [text for text in (_clean_text(item) for item in _as_list(items)) if text]
+
+
+def _objectives(items) -> list[str]:
+    objectives = []
+    for item in _as_list(items):
+        text = _clean_text(item.get("objective") if isinstance(item, Mapping) else item)
+        if text:
+            objectives.append(text)
+    return objectives
+
+
+def _entities(items, include_fictional: bool, limit: int | None) -> tuple[list[str], list[tuple[str, str]]]:
+    """Entity names (case-insensitively unique, in order) and (name, surface form) pairs for differing forms."""
+    names: dict[str, str] = {}
+    forms: list[tuple[str, str]] = []
+    for item in _as_list(items):
+        if not isinstance(item, Mapping):
+            continue
+        name = _clean_text(item.get("name"))
+        if not name or (item.get("fictional") is True and not include_fictional):
+            continue
+        if name.lower() not in names:
+            if limit is not None and len(names) >= limit:
+                continue
+            names[name.lower()] = name
+        surface = _clean_text(item.get("text"))
+        name = names[name.lower()]
+        if surface and surface != name and (name, surface) not in forms:
+            forms.append((name, surface))
+    return list(names.values()), forms
+
+
+def _read_dataset(options: SyntheticOptions, dataset: str) -> pd.DataFrame:
+    files = synthetic_files(options, dataset)
+    logger.info("Reading synthetic dataset %s: %s", dataset, ", ".join(path.name for path in files))
+    return pd.concat([pd.read_parquet(path) for path in files], ignore_index=True)
+
+
+def _deduplicate(frame: pd.DataFrame) -> pd.DataFrame:
+    """Drop records whose id, or normalized title plus description, occurred in an earlier row."""
+    from m2vtrain.split import normalize_key
+
+    ids = frame["id"].fillna("").astype(str) if "id" in frame else pd.Series([""] * len(frame), index=frame.index)
+    texts = (
+        frame.get("title", pd.Series([""] * len(frame), index=frame.index)).fillna("").astype(str).map(normalize_key)
+        + "\t"
+        + frame.get("description", pd.Series([""] * len(frame), index=frame.index)).fillna("").astype(str).map(normalize_key)
+    )
+    duplicate = (ids.duplicated() & (ids != "")) | texts.duplicated()
+    if duplicate.any():
+        logger.info("Dropped %d duplicate records across the synthetic datasets", int(duplicate.sum()))
+    return frame[~duplicate]
 
 
 def load_synthetic(options: SyntheticOptions, stoplist: set[str] | None = None) -> pd.DataFrame:
-    """The synthetic dataset in the internal document layout (DOCUMENT_COLUMNS).
+    """The synthetic dataset(s) in the internal document layout (DOCUMENT_COLUMNS).
 
-    `group` is the record's topic: records about the same topic always land on the same side of a split.
-    `subjects` holds the subject labels, `fulltext` the Markdown-free full text. `questions` are always loaded
-    (the evaluation uses those of held-out records); `use_questions` decides whether training uses them.
+    `group` is the record's topic: records about the same topic always land on the same side of a split, also
+    across datasets. `subjects` holds the subject labels, `labels` all metadata classifications, `fulltext` the
+    Markdown-free full text. `questions` are always loaded (the evaluation uses those of held-out records), and so
+    are `search_queries` and `entities` (also used by the evaluation); the `use_*` options decide what training
+    uses.
     """
-    files = synthetic_files(options)
-    logger.info("Reading synthetic dataset: %s", ", ".join(path.name for path in files))
-    frame = pd.concat([pd.read_parquet(path) for path in files], ignore_index=True)
+    frames = [_read_dataset(options, dataset) for dataset in options.dataset_names]
+    frame = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
+    if options.deduplicate and len(frames) > 1:
+        frame = _deduplicate(frame).reset_index(drop=True)
     if options.max_documents is not None and len(frame) > options.max_documents:
         frame = frame.sample(options.max_documents, random_state=0).sort_index()
     stoplist = load_stoplist() if stoplist is None else stoplist
@@ -248,18 +430,13 @@ def load_synthetic(options: SyntheticOptions, stoplist: set[str] | None = None) 
     topic_uri = column("topic_uri").fillna("").astype(str)
     ids = column("id").fillna("").astype(str)
     subjects = [[str(item) for item in _as_list(value)] for value in column("subject", None)]
-    target_groups = [[str(item) for item in _as_list(value)] for value in column("target_group", None)]
-    content_types = [[str(item) for item in _as_list(value)] for value in column("content_type", None)]
-    contexts = [[str(item) for item in _as_list(value)] for value in column("educational_context", None)]
-    levels = column("level").fillna("").astype(str)
+    label_columns = [name for name, _ in METADATA_FIELDS if name in frame]
+    records = frame[label_columns].to_dict("records") if label_columns else [{} for _ in range(len(frame))]
+    labels = [_labels(record) for record in records]
     qa = [_qa_pairs(pairs, doc_id, options.max_questions_per_doc) for pairs, doc_id in zip(column("qa_pairs", None), ids)]
-    metadata = [
-        _metadata_text(subject_list, topic_name, target_group, level, content_type, context)
-        if options.use_metadata
-        else ""
-        for subject_list, topic_name, target_group, level, content_type, context in zip(
-            subjects, topic, target_groups, levels, content_types, contexts
-        )
+    entities = [
+        _entities(items, options.include_fictional_entities, options.max_entities_per_doc)
+        for items in column("entities", None)
     ]
     documents = pd.DataFrame(
         {
@@ -272,7 +449,12 @@ def load_synthetic(options: SyntheticOptions, stoplist: set[str] | None = None) 
             "fulltext": [strip_markdown(str(text or "")) if options.use_fulltext else "" for text in column("fulltext")],
             "questions": [_qa_field(pairs, "question") for pairs in qa],  # always kept for the evaluation
             "answers": [_qa_field(pairs, "answer") if options.use_answers else [] for pairs in qa],
-            "metadata": metadata,
+            "search_queries": [_questions_of(items) for items in column("search_queries", None)],
+            "objectives": [_objectives(items) if options.use_learning_objectives else [] for items in column("learning_objectives", None)],
+            "entities": [names for names, _ in entities],
+            "entity_forms": [forms for _, forms in entities],
+            "metadata": [metadata_text(item) if options.use_metadata else "" for item in labels],
+            "labels": labels,
             "group": [uri or name for uri, name in zip(topic_uri, topic)],
             "source": "synthetic",
         }
@@ -287,11 +469,36 @@ def with_document_columns(df: pd.DataFrame, source: str) -> pd.DataFrame:
     for name in ("fulltext", "metadata", "group"):
         if name not in df:
             df[name] = ""
-    for name in ("questions", "answers"):
+    for name in LIST_COLUMNS:
         if name not in df:
             df[name] = [[] for _ in range(len(df))]
+    if "labels" not in df:
+        df["labels"] = [{} for _ in range(len(df))]
     df["source"] = source
     return df[DOCUMENT_COLUMNS]
+
+
+# --- Wikipedia ---------------------------------------------------------------------------------------------------
+
+
+def load_wikipedia(options: WikipediaOptions, seed: int = 42) -> pd.DataFrame:
+    """Sampled Wikipedia articles as rows (title, text); with field "text" one row per chunk of the lead.
+
+    :raises FileNotFoundError: if the dataset has no parquet files.
+    """
+    files = parquet_files(options.dataset, ("train",), options.revision)
+    logger.info("Reading Wikipedia leads: %s", ", ".join(path.name for path in files))
+    frame = pd.concat([pd.read_parquet(path, columns=["title", options.field]) for path in files], ignore_index=True)
+    frame = frame.rename(columns={options.field: "text"})
+    frame["title"] = frame["title"].fillna("").astype(str).str.strip()
+    frame["text"] = frame["text"].fillna("").astype(str).str.strip()
+    frame = frame[(frame["title"] != "") & (frame["text"].str.len() >= options.min_chars)]
+    if options.max_articles is not None and len(frame) > options.max_articles:
+        frame = frame.sample(options.max_articles, random_state=seed).sort_index()
+    if options.field == "text":
+        rows = [(title, chunk) for title, text in zip(frame["title"], frame["text"]) for chunk in chunk_text(text, options.chunk_chars)]
+        frame = pd.DataFrame(rows, columns=["title", "text"])
+    return frame.reset_index(drop=True)
 
 
 # --- keyword lists -----------------------------------------------------------------------------------------------

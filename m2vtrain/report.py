@@ -43,7 +43,8 @@ def comparison_table(run_dirs: Sequence[Path], mode: str = "raw", with_baselines
                 seen_baselines.add((name, split))
                 stds = std.get("baselines", {}).get(name, {}).get(mode, {})
                 rows.append((f"  {name}", "", folds, split, by_mode[mode], stds))
-    present = [m for m in CARD_METRICS if any(m in row[4] for row in rows)] or list(CARD_METRICS)
+    probes = sorted({m for row in rows for m in row[4] if m.endswith("_macro_f1")} - set(CARD_METRICS))
+    present = [m for m in (*CARD_METRICS, *probes) if any(m in row[4] for row in rows)] or list(CARD_METRICS)
     header = "| Run | Teacher | Folds | Split | " + " | ".join(present) + " |"
     lines = [header, "|---|---|---|---|" + "---|" * len(present)]
     for name, teacher, folds, split, metrics, stds in rows:

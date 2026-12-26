@@ -1,6 +1,6 @@
 import pandas as pd
 
-from m2vtrain.corpus import build_pairs, document_text, training_texts
+from m2vtrain.corpus import build_pairs, build_tokenlearn_pool, document_text, training_texts
 
 
 def _frame() -> pd.DataFrame:
@@ -116,3 +116,69 @@ def test_keyword_list_pairs_link_terms_to_mentioning_documents():
     df = _frame().assign(fulltext=["", "Die Photosynthese braucht Licht.", ""])
     anchors, positives = keyword_list_pairs(df, ["Photosynthese", "Zelle"], max_docs_per_keyword=2, seed=0)
     assert list(zip(anchors, positives)) == [("Photosynthese", "Licht. Licht und Pflanze")]
+
+
+def _extended_frame():
+    return pd.DataFrame(
+        {
+            "title": ["Bruch im Betrieb", "Licht im Labor", "Pflanze im Garten"],
+            "description": ["Brüche anwenden.", "Licht messen.", "Pflanzen pflegen."],
+            "keywords": [["Bruch"], ["Licht"], []],
+            "questions": [["Was ist ein Bruch?"], [], []],
+            "answers": [[], [], []],
+            "search_queries": [["bruch betrieb"], ["licht labor"], []],
+            "objectives": [["Brüche anwenden können"], [], []],
+            "entities": [["Pythagoras", "Bruch"], ["Pythagoras"], ["Pflanze"]],
+            "entity_forms": [[("Pythagoras", "Pythagoras'")], [], []],
+            "metadata": ["Fach: Mathematik", "Fach: Physik", ""],
+        },
+        index=[10, 11, 12],
+    )
+
+
+def test_entity_terms_count_documents_and_keep_first_document_and_forms():
+    from m2vtrain.corpus import entity_terms
+
+    terms = entity_terms(_extended_frame(), min_docs=1)
+    assert [term.name for term in terms] == ["Pythagoras", "Bruch", "Pflanze"]
+    assert terms[0].documents == 2 and terms[0].document == 10 and terms[0].forms == ("Pythagoras'",)
+    assert [term.name for term in entity_terms(_extended_frame(), min_docs=2)] == ["Pythagoras"]
+    assert len(entity_terms(_extended_frame(), max_terms=1)) == 1
+
+
+def test_pool_adds_search_queries_objectives_entities_and_extra_texts():
+    from m2vtrain.corpus import entity_terms
+
+    df = _extended_frame()
+    pool = build_tokenlearn_pool(
+        df, None, 0, questions=False, search_queries=True, keyword_terms=["Bruch"],
+        entities=entity_terms(df), extra_texts=["Ein Lexikonartikel."],
+    )
+    texts = pool.teacher_texts
+    assert "bruch betrieb" in texts and "Brüche anwenden können" in texts and "Was ist ein Bruch?" not in texts
+    assert texts.count("Bruch") == 1  # the entity is already a keyword term
+    pythagoras = [e for e in pool.examples if pool.teacher_texts[e.teacher_index] == "Pythagoras"]
+    assert {e.text for e in pythagoras} >= {"Pythagoras", "pythagoras", "Pythagoras'"}
+    assert all(e.document == 10 and not e.transform for e in pythagoras)
+    extra = [e for e in pool.examples if e.text == "Ein Lexikonartikel."]
+    assert extra[0].document is None and extra[0].transform
+    assert len(pool.select({12})) < len(pool.examples)
+
+
+def test_pool_cap_keeps_every_document_text_first():
+    df = _extended_frame()
+    pool = build_tokenlearn_pool(df, 4, 0, search_queries=True)
+    documents = {document_text(row, with_keywords=True) for _, row in df.iterrows()}
+    assert len(pool.teacher_texts) == 4 and documents <= set(pool.teacher_texts)
+
+
+def test_build_pairs_adds_queries_objectives_entities_and_metadata():
+    anchors, positives = build_pairs(
+        _extended_frame(), None, 0, questions=False, search_queries=True, entities=True, metadata=True
+    )
+    pairs = set(zip(anchors, positives))
+    assert ("bruch betrieb", "Bruch im Betrieb. Brüche anwenden.") in pairs
+    assert ("Brüche anwenden können", "Bruch im Betrieb. Brüche anwenden.") in pairs
+    assert ("Pythagoras", "Licht im Labor. Licht messen.") in pairs
+    assert ("Fach: Physik", "Licht im Labor. Licht messen.") in pairs
+    assert not any(anchor == "Was ist ein Bruch?" for anchor in anchors)

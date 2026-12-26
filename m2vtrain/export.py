@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from m2vtrain.config import RunConfig
-from m2vtrain.sources import SYNTHETIC_DATASET
+from m2vtrain.sources import SYNTHETIC_DATASET, WIKIPEDIA_DATASET
 
 MODEL_ID_PLACEHOLDER = "<user>/<model>"
 _HUB_NAME = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+")
@@ -20,8 +20,20 @@ CARD_METRICS = (
     "title_mrr@10",
     "title_recall@10",
     "question_mrr@10",
+    "search_mrr@10",
+    "entity_ndcg@10",
     "subject_macro_f1",
 )
+# Public synthetic datasets of the same family (same schema, CC BY 4.0) with the titles their cards use.
+SYNTHETIC_FAMILY = "JanSchachtschabel/synthetic-german-educational-materials-"
+SYNTHETIC_TITLES = {
+    SYNTHETIC_DATASET: "Synthetic German Educational Materials (50k)",
+    SYNTHETIC_FAMILY + "school-180k": "Synthetic German Educational Materials: School (180k)",
+    SYNTHETIC_FAMILY + "university-100k": "Synthetic German Educational Materials: Higher Education (100k)",
+    SYNTHETIC_FAMILY + "vocational-50k": "Synthetic German Educational Materials: Vocational (50k)",
+    SYNTHETIC_FAMILY + "adult-education-19k": "Synthetic German Educational Materials: Adult Education (19k)",
+    SYNTHETIC_FAMILY + "early-childhood-5k": "Synthetic German Educational Materials: Early Childhood (5k)",
+}
 PRIVATE_FILE = "<local file>"
 
 
@@ -44,6 +56,8 @@ def public_config(config: RunConfig) -> dict:
     raw["keyword_lists"]["files"] = [PRIVATE_FILE for _ in config.keyword_lists.files]
     if not _is_hub_name(config.synthetic.dataset):
         raw["synthetic"]["dataset"] = _public_name(config.synthetic.dataset)
+    raw["synthetic"]["datasets"] = [_public_name(name) for name in config.synthetic.datasets]
+    raw["wikipedia"]["dataset"] = _public_name(config.wikipedia.dataset)
     raw["baseline_models"] = [_public_name(name) for name in config.baseline_models]
     raw["teacher"]["model_name"] = _public_name(config.teacher.model_name)
     if config.data.stoplist_path is not None:
@@ -74,14 +88,22 @@ def data_description(config: RunConfig) -> str:
         return config.card.data_description
     parts = []
     if config.synthetic.enabled:
-        name = config.synthetic.dataset
-        if name == SYNTHETIC_DATASET:
+        public = [name for name in config.synthetic.dataset_names if _is_public_synthetic(name)]
+        others = [name for name in config.synthetic.dataset_names if not _is_public_synthetic(name)]
+        if public:
+            links = ", ".join(f"[{name}](https://huggingface.co/datasets/{name})" for name in public)
+            noun = "dataset" if len(public) == 1 else "datasets"
+            parts.append(f"the synthetic {noun} {links} (CC BY 4.0; LLM-written German education texts)")
+        for name in others:
+            parts.append(f"the synthetic dataset `{_public_name(name)}`")
+    if config.wikipedia.enabled:
+        if config.wikipedia.dataset == WIKIPEDIA_DATASET:
             parts.append(
-                f"the synthetic dataset [{name}](https://huggingface.co/datasets/{name}) "
-                "(CC BY 4.0; LLM-written German education texts)"
+                f"lead sections of German Wikipedia articles from [{WIKIPEDIA_DATASET}]"
+                f"(https://huggingface.co/datasets/{WIKIPEDIA_DATASET}) (CC BY-SA 4.0)"
             )
         else:
-            parts.append(f"the synthetic dataset `{_public_name(name)}`")
+            parts.append("lead sections of German Wikipedia articles (CC BY-SA 4.0)")
     if config.keyword_lists.files:
         parts.append("a list of German education keywords (terms only, no documents)")
     if config.data_files:
@@ -100,6 +122,16 @@ SYNTHETIC_SOURCE_ATTRIBUTIONS = (
     "ESCO classification (Quelle: ESCO, Europäische Kommission; reuse under Commission Decision 2011/833/EU)",
     "Volkshochschul-Statistik, DIE: Echarti, Huntemann, Lux, Reichart (2022), DOI 10.3278/70681 (CC BY 4.0)",
 )
+# Further sources named by the sector datasets' cards.
+SECTOR_SOURCE_ATTRIBUTIONS = (
+    "Regensburger Verbundklassifikation (RVK) (CC0 1.0)",
+    "DigComp 3.0, European Commission, Joint Research Centre (CC BY 4.0)",
+    "Topics abstracted from WirLernenOnline (topics only, no contents)",
+)
+
+
+def _is_public_synthetic(name: str) -> bool:
+    return name == SYNTHETIC_DATASET or (name.startswith(SYNTHETIC_FAMILY) and _is_hub_name(name))
 
 
 def _synthetic_fields(config: RunConfig) -> list[str]:
@@ -111,21 +143,52 @@ def _synthetic_fields(config: RunConfig) -> list[str]:
         fields.append("questions")
     if synthetic.use_answers:
         fields.append("answers")
+    if synthetic.use_search_queries:
+        fields.append("search queries")
+    if synthetic.use_learning_objectives:
+        fields.append("learning objectives")
+    if synthetic.use_entities:
+        fields.append("named entities and key terms")
     if synthetic.use_metadata:
         fields.append("metadata labels (subject, topic, target group, level, content type, educational context)")
     return fields
 
 
-def attribution_section(config: RunConfig) -> str:
-    """The card's "Training data and attribution" section for the public synthetic dataset (CC BY 4.0), else ''."""
-    if not config.synthetic.enabled or config.synthetic.dataset != SYNTHETIC_DATASET:
+def _wikipedia_attribution(config: RunConfig) -> str:
+    if not config.wikipedia.enabled:
         return ""
-    name = SYNTHETIC_DATASET
-    owner = name.split("/")[0]
-    sources = "\n".join(f"- {source}" for source in SYNTHETIC_SOURCE_ATTRIBUTIONS)
+    source = (
+        f"[{WIKIPEDIA_DATASET}](https://huggingface.co/datasets/{WIKIPEDIA_DATASET})"
+        if config.wikipedia.dataset == WIKIPEDIA_DATASET
+        else "a copy of German Wikipedia"
+    )
+    return f"""
+Further training texts: lead sections of articles of the German Wikipedia (https://de.wikipedia.org; authors
+listed in each article's version history), taken from {source}, licensed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Changes: a sample of the leads was shortened,
+split into chunks, partly reduced to noun base forms and embedded with the teacher model; titles were paired with
+their leads. The model holds token vectors learned from this data, not the texts themselves.
+"""
+
+
+def attribution_section(config: RunConfig) -> str:
+    """The card's "Training data and attribution" section for the public synthetic datasets (CC BY 4.0) and
+    Wikipedia (CC BY-SA 4.0), else ''."""
+    public = [name for name in config.synthetic.dataset_names if _is_public_synthetic(name)] if config.synthetic.enabled else []
+    wikipedia = _wikipedia_attribution(config)
+    if not public:
+        return f"## Training data and attribution\n{wikipedia}" if wikipedia else ""
+    owner = public[0].split("/")[0]
+    titles = ", ".join(
+        f"[{SYNTHETIC_TITLES.get(name, name.split('/')[1])}](https://huggingface.co/datasets/{name})" for name in public
+    )
+    attributions = SYNTHETIC_SOURCE_ATTRIBUTIONS
+    if any(name != SYNTHETIC_DATASET for name in public):
+        attributions += SECTOR_SOURCE_ATTRIBUTIONS
+    sources = "\n".join(f"- {source}" for source in attributions)
     return f"""## Training data and attribution
 
-This model was trained on [Synthetic German Educational Materials (50k)](https://huggingface.co/datasets/{name})
+This model was trained on {titles}
 by [{owner}](https://huggingface.co/{owner}), licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Used fields: {", ".join(_synthetic_fields(config))}.
 
@@ -133,16 +196,19 @@ Changes: the texts were cleaned of Markdown, split into chunks, partly reduced t
 the teacher model; words and keywords of the texts were added to the vocabulary. The model holds token vectors
 learned from this data, not the texts themselves.
 
-The dataset's metadata and topics come from these sources, whose attribution is passed on here:
+The datasets' metadata and topics come from these sources, whose attribution is passed on here:
 
 {sources}
-"""
+{wikipedia}"""
 
 
 def _front_matter(config: RunConfig) -> str:
     from huggingface_hub import ModelCardData
 
-    datasets = [config.synthetic.dataset] if config.synthetic.enabled and _is_hub_name(config.synthetic.dataset) else None
+    datasets = [name for name in config.synthetic.dataset_names if _is_hub_name(name)] if config.synthetic.enabled else []
+    if config.wikipedia.enabled and _is_hub_name(config.wikipedia.dataset):
+        datasets.append(config.wikipedia.dataset)
+    datasets = datasets or None
     data = ModelCardData(
         library_name="model2vec",
         license=config.license,
@@ -168,7 +234,11 @@ def metrics_table(results: Mapping) -> str:
     rows = [("this model", mode, metrics, std.get("model", {}).get(mode, {})) for mode, metrics in results.get("model", {}).items()]
     for name, by_mode in results.get("baselines", {}).items():
         rows += [(name, mode, metrics, std.get("baselines", {}).get(name, {}).get(mode, {})) for mode, metrics in by_mode.items()]
-    present = [metric for metric in CARD_METRICS if any(metric in metrics for _, _, metrics, _ in rows)] or list(CARD_METRICS)
+    probes = sorted(
+        {metric for _, _, metrics, _ in rows for metric in metrics if metric.endswith("_macro_f1")} - set(CARD_METRICS)
+    )
+    present = [metric for metric in (*CARD_METRICS, *probes) if any(metric in metrics for _, _, metrics, _ in rows)]
+    present = present or list(CARD_METRICS)
     header = "| Model | Input | " + " | ".join(present) + " |"
     separator = "|---|---|" + "---|" * len(present)
     body = [
@@ -254,7 +324,10 @@ embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
 - keyword_*: each keyword is a query, relevant are the documents tagged with it (documents without keywords)
 - title_*: find a document's description from its title
 - question_*: find a document from a question about it (where the data has questions)
-- subject_macro_f1: logistic-regression probe on the embeddings, single-subject documents
+- search_*: find a document from one of its short search queries (where the data has them)
+- entity_*: each named entity or key term is a query, relevant are the documents that name it
+- subject_macro_f1: logistic-regression probe on the embeddings, single-subject documents; other *_macro_f1:
+  the same probe for further metadata classifications (e.g. content type, education sector)
 """
     attribution = attribution_section(config)
     if attribution:
