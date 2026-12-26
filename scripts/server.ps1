@@ -9,7 +9,7 @@
 #   start-final [config]   final 5-fold run, teacher embeddings on both GPUs (default: configs\dual-gpu\final-5fold-qwen3-4b.json)
 #   start <config> [gpu]   any config, optionally pinned to GPU 0 or 1
 #   prepare-arctic         CPU only: download and count the data of the arctic-edu models, estimate times
-#   start-arctic           arctic-edu models: teacher embeddings on both GPUs, then GPU 0: 256 + 512-wiki, GPU 1: 512
+#   start-arctic           arctic-edu series: teacher embeddings on both GPUs, then GPU 0: 512 then 256, GPU 1: 1024
 #   status                 runs, GPU load, last queue lines
 #   log [lines]            end of the newest run log
 #   results [run ...]      comparison table of finished runs (Markdown)
@@ -28,8 +28,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $root "runs") | Out-Null
 $compareGpu0 = @("configs\rtx5060ti-01-gte-reference.json", "configs\rtx5060ti-02-bge-m3.json", "configs\rtx5060ti-03-arctic-embed-l-v2.json")
 $compareGpu1 = @("configs\rtx5060ti-05-qwen3-embedding-4b.json", "configs\rtx5060ti-04-qwen3-embedding-0.6b.json")
 $finalConfig = "configs\dual-gpu\final-5fold-qwen3-4b.json"
-$arcticGpu0 = @("configs\arctic-edu\m1-256.json", "configs\arctic-edu\m3-512-wiki.json")
-$arcticGpu1 = @("configs\arctic-edu\m2-512.json")
+$arcticGpu0 = @("configs\arctic-edu\standard-512.json", "configs\arctic-edu\small-256.json")
+$arcticGpu1 = @("configs\arctic-edu\max-1024.json")
 
 function Fail([string]$message) { Write-Host "error: $message"; exit 1 }
 

@@ -120,6 +120,6 @@ Läufe in einem Durchgang; `m2vtrain prepare <config…>` zählt ohne GPU, wie v
 | `configs/dual-gpu/final-5fold-qwen3-4b-512.json` | dasselbe mit 512 Dimensionen (nutzt die gespeicherten Lehrer-Embeddings des 256er-Laufs) |
 | `configs/qwen3-4b-edu/full.json` | ein Lauf auf beiden GPUs: Qwen3-Embedding-4B, alle Keywords, Volltexte, Beschreibungen, Fragen, Antworten und Metadaten, einzelner Hold-out-Split |
 | `configs/qwen3-4b-edu/smoke.json` | dieselbe Rezeptur auf 1.200 Datensätzen, prüft die GPU-Einrichtung in Minuten |
-| `configs/arctic-edu/*.json` | arctic-embed-l-v2.0 als Lehrer, alle sechs synthetischen Datensätze mit allen Feldern: 256, 512, 512 + Wikipedia, 1024 Dimensionen, jeweils int8; siehe [configs/arctic-edu/README.de.md](../../configs/arctic-edu/README.de.md) |
+| `configs/arctic-edu/*.json` | arctic-embed-l-v2.0 als Lehrer, alle sechs synthetischen Datensätze mit allen Feldern: Serie aus Klein (256), Standard (512, zuerst) und Max. Qualität (1024) sowie optional 512 + Wikipedia, jeweils int8; siehe [configs/arctic-edu/README.de.md](../../configs/arctic-edu/README.de.md) |
 
 Alle erwarten `data/keywords.txt`; ohne `keyword_lists` wird nur mit dem synthetischen Datensatz trainiert.

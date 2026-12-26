@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from m2vtrain.config import RunConfig
@@ -227,11 +227,14 @@ def _format(value, std=None) -> str:
     return "–" if value is None else str(value)
 
 
-def metrics_table(results: Mapping) -> str:
+def metrics_table(results: Mapping, series: Mapping[str, Mapping] | None = None) -> str:
     """One row per (encoder, input mode); columns are the CARD_METRICS the results have. Cross-validated results
-    show mean ± standard deviation over the folds."""
+    show mean ± standard deviation over the folds. `series` adds the models of the same series (name -> their
+    `model` results by input mode) right after this model."""
     std = results.get("cv", {}).get("std", {})
     rows = [("this model", mode, metrics, std.get("model", {}).get(mode, {})) for mode, metrics in results.get("model", {}).items()]
+    for name, by_mode in (series or {}).items():
+        rows += [(name, mode, metrics, {}) for mode, metrics in by_mode.items()]
     for name, by_mode in results.get("baselines", {}).items():
         rows += [(name, mode, metrics, std.get("baselines", {}).get(name, {}).get(mode, {})) for mode, metrics in by_mode.items()]
     probes = sorted(
@@ -268,10 +271,68 @@ def _input_mode_note(config: RunConfig) -> str:
     return {"raw": "raw text", "lemma": "noun base forms"}[config.input_mode]
 
 
-def write_model_card(model_dir: Path, config: RunConfig, results: Mapping, facts: Mapping[str, object]) -> Path:
+def series_results(results: Mapping, siblings: Sequence[tuple[str, Mapping]]) -> dict[str, Mapping]:
+    """The `model` results of sibling runs (name, eval results) evaluated on the same test split as `results`.
+
+    :raises ValueError: if a sibling was evaluated on another test split (its numbers would not be comparable).
+    """
+    fingerprint = results.get("test_split", {}).get("fingerprint")
+    series = {}
+    for name, other in siblings:
+        if other.get("test_split", {}).get("fingerprint") != fingerprint:
+            raise ValueError(f"{name} was evaluated on another test split; its results are not comparable.")
+        series[name] = other.get("model", {})
+    return series
+
+
+def _credits(config: RunConfig) -> str:
+    """Credits for the software, the teacher and the comparison models."""
+    teacher = _public_name(config.teacher.model_name)
+    lines = [
+        "- [Model2Vec](https://github.com/MinishLab/model2vec) by MinishLab (MIT): distillation, tokenlearn and "
+        "contrastive training of static embeddings",
+        f"- Teacher: [{teacher}](https://huggingface.co/{teacher})" if _is_hub_name(teacher) else f"- Teacher: `{teacher}`",
+        "- [simplemma](https://github.com/adbar/simplemma) (MIT): German base forms for the noun/base-form input",
+        "- [Sentence Transformers](https://www.sbert.net) (Apache 2.0): teacher and transformer baselines",
+    ]
+    baselines = [_public_name(name) for name in config.baseline_models]
+    if baselines:
+        linked = ", ".join(f"[{name}](https://huggingface.co/{name})" if _is_hub_name(name) else f"`{name}`" for name in baselines)
+        lines.append(f"- Comparison models: {linked}")
+    return "## Credits\n\n" + "\n".join(lines) + "\n"
+
+
+def _settings_section(config: RunConfig) -> str:
+    """All training settings (the public run config) as a collapsible JSON block."""
+    settings = json.dumps(public_config(config), indent=2, ensure_ascii=False)
+    return f"""## Full training settings
+
+The complete run configuration (also in `training_config.json`); reproduce with `python -m m2vtrain run <config>`
+from [m2v-training](https://github.com/janschachtschabel/m2v-training).
+
+<details>
+<summary>training_config.json</summary>
+
+```json
+{settings}
+```
+
+</details>
+"""
+
+
+def write_model_card(
+    model_dir: Path,
+    config: RunConfig,
+    results: Mapping,
+    facts: Mapping[str, object],
+    series: Mapping[str, Mapping] | None = None,
+) -> Path:
     """Write README.md (replacing model2vec's generic card) plus the run config and the raw evaluation results.
 
-    `facts` are run statistics shown under "Training", e.g. document and vocabulary counts.
+    `facts` are run statistics shown under "Training", e.g. document and vocabulary counts. `series` (name ->
+    `model` results by input mode, see `series_results`) adds the other models of the same series to the
+    evaluation table.
     """
     model_dir = Path(model_dir)
     results = public_results(results, config.card.show_data_facts)
@@ -319,7 +380,7 @@ embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
 
 {evaluation_note} "raw" feeds texts unchanged, "lemma" reduces queries and documents to noun base forms first.
 
-{metrics_table(results)}
+{metrics_table(results, series)}
 
 - keyword_*: each keyword is a query, relevant are the documents tagged with it (documents without keywords)
 - title_*: find a document's description from its title
@@ -329,9 +390,12 @@ embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
 - subject_macro_f1: logistic-regression probe on the embeddings, single-subject documents; other *_macro_f1:
   the same probe for further metadata classifications (e.g. content type, education sector)
 """
+    if series:
+        card += "\nRows named after other models (" + ", ".join(f"`{name}`" for name in series) + ") are the other models of the same series, evaluated on the same test split.\n"
     attribution = attribution_section(config)
     if attribution:
         card += "\n" + attribution
+    card += "\n" + _settings_section(config) + "\n" + _credits(config)
     path = model_dir / "README.md"
     path.write_text(card, encoding="utf-8")
     (model_dir / "training_config.json").write_text(

@@ -2,8 +2,8 @@
 # Trains several models on two GPUs so both are busy the whole time:
 #   1. `m2vtrain embed` computes the teacher embeddings of ALL configs in one pass, split across both GPUs.
 #   2. One queue per GPU (CUDA_VISIBLE_DEVICES=0 / 1) then trains the runs side by side from the warm cache.
-# Usage: ./scripts/run_parallel.sh --gpu0 "configs/arctic-edu/m1-256.json configs/arctic-edu/m3-512-wiki.json" \
-#                                  --gpu1 "configs/arctic-edu/m2-512.json" [--skip-embed]
+# Usage: ./scripts/run_parallel.sh --gpu0 "configs/arctic-edu/standard-512.json configs/arctic-edu/small-256.json" \
+#                                  --gpu1 "configs/arctic-edu/max-1024.json" [--skip-embed]
 # Start it detached through `scripts/server.sh start-arctic`. Queues end early once runs/queue.stop exists.
 set -uo pipefail
 cd "$(dirname "$0")/.."

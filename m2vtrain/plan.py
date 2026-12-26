@@ -32,18 +32,28 @@ BYTES_PER_VALUE = {"float32": 4, "float16": 2, "int8": 1}
 class Throughput:
     """Speeds the time estimate assumes; replace them with the values a first run logs.
 
-    `teacher_tokens_per_second` is per GPU (the run log prints texts/s and chars/s for every teacher part);
-    tokenlearn and pair rates are examples per second and epoch on one GPU. `*_epochs` are the expected epochs
-    with early stopping (the configured `max_epochs` give the upper bound).
+    `teacher_tokens_per_second` is per GPU (the run log prints texts/s and chars/s for every teacher part); the
+    default is an estimate for arctic-embed-l-v2.0 in float16 on an RTX 5060 Ti (6-10x Qwen3-Embedding-4B's
+    measured 79 texts/s on two cards). Tokenlearn and pair rates are examples per second and epoch on one GPU at
+    256 dimensions, measured on an RTX 5060 Ti (Nov 2026: 0.23 ms per example, 0.45 ms per pair); each doubling
+    of the dimensions costs about `cost_per_dims_doubling` more. `*_epochs` are the expected epochs with early
+    stopping (the configured `max_epochs` give the upper bound).
     """
 
-    teacher_tokens_per_second: float = 40_000.0
-    tokenlearn_examples_per_second: float = 25_000.0
-    pairs_per_second: float = 12_000.0
-    tokenlearn_epochs: float = 15.0
-    pairs_epochs: float = 20.0
+    teacher_tokens_per_second: float = 35_000.0
+    tokenlearn_examples_per_second: float = 4_350.0
+    pairs_per_second: float = 2_220.0
+    cost_per_dims_doubling: float = 0.2
+    tokenlearn_epochs: float = 18.0
+    pairs_epochs: float = 15.0
     distill_seconds: float = 600.0
     eval_seconds_per_encoder: float = 300.0
+
+    def training_factor(self, dims: int) -> float:
+        """Time factor of tokenlearn and pair training against 256 dimensions."""
+        import math
+
+        return 1.0 + self.cost_per_dims_doubling * max(math.log2(dims / 256), 0.0)
 
 
 @dataclass
@@ -134,11 +144,11 @@ def estimate(report: dict, config: RunConfig, speed: Throughput, gpus_for_teache
     """Hours per stage from the counts of `report` (see `prepare_run`) and the assumed `speed`."""
     teacher_tokens = report.get("teacher_texts_to_encode", 0) * report.get("tokens", {}).get("mean_tokens", 0.0)
     teacher = teacher_tokens / (speed.teacher_tokens_per_second * max(gpus_for_teacher, 1))
-    examples = report.get("tokenlearn_examples", 0)
+    examples = report.get("tokenlearn_examples", 0) * speed.training_factor(config.pca_dims)
     tokenlearn_epochs = min(speed.tokenlearn_epochs, config.tokenlearn.train.max_epochs or speed.tokenlearn_epochs)
     tokenlearn = examples * tokenlearn_epochs / speed.tokenlearn_examples_per_second
     tokenlearn_max = examples * (config.tokenlearn.train.max_epochs or tokenlearn_epochs) / speed.tokenlearn_examples_per_second
-    pairs = report.get("pairs", 0)
+    pairs = report.get("pairs", 0) * speed.training_factor(config.pca_dims)
     pairs_epochs = min(speed.pairs_epochs, config.pairs.train.max_epochs or speed.pairs_epochs)
     pair_time = pairs * pairs_epochs / speed.pairs_per_second
     pair_max = pairs * (config.pairs.train.max_epochs or pairs_epochs) / speed.pairs_per_second

@@ -27,7 +27,7 @@
     "include_fictional_entities": false,
     "max_entities_per_doc": 15,
     "entity_min_docs": 2,
-    "max_entity_terms": 300000,
+    "max_entity_terms": 100000,
     "use_metadata": true,
     "metadata_pairs": true,
     "max_documents": null
@@ -73,9 +73,9 @@
   "input_mode": "mixed",
   "lemma_share": 0.5,
   "vocab": {
-    "max_vocab_size": 250000,
-    "min_word_count": 5,
+    "min_word_count": 10,
     "keyword_min_docs": 3,
+    "max_vocab_size": 150000,
     "add_lemmas": true,
     "add_lowercase_variants": true,
     "include_keywords": true,
@@ -83,35 +83,36 @@
   },
   "tokenlearn": {
     "enabled": true,
-    "max_texts": 4000000,
+    "max_texts": 3000000,
     "train": {
       "device": "cuda",
-      "max_epochs": 40,
-      "early_stopping_patience": 5,
+      "max_epochs": 25,
+      "early_stopping_patience": 3,
       "learning_rate": 0.001
     }
   },
   "pairs": {
     "enabled": true,
-    "max_pairs": 4000000,
+    "max_pairs": 2000000,
     "train": {
       "device": "cuda",
-      "max_epochs": 40,
-      "early_stopping_patience": 5,
+      "max_epochs": 20,
+      "early_stopping_patience": 3,
       "learning_rate": 0.0001
     }
   },
   "quantize_to": "int8",
   "vocabulary_quantization": null,
   "eval": {
-    "max_queries": 1000,
+    "max_queries": 5000,
     "min_relevant_docs": 2,
-    "max_title_pairs": 5000,
-    "max_probe_train": 20000,
+    "max_title_pairs": 10000,
+    "max_probe_train": 100000,
     "min_examples_per_subject": 20,
-    "max_question_queries": 2000,
-    "max_search_queries": 2000,
-    "max_entity_queries": 1000,
+    "probe_c": 10.0,
+    "max_question_queries": 5000,
+    "max_search_queries": 5000,
+    "max_entity_queries": 2000,
     "probe_fields": [
       "education_sector",
       "content_type",
@@ -129,8 +130,12 @@
     "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
     "minishlab/potion-multilingual-128M",
     "JanSchachtschabel/m2v-gte-256-edu",
-    "JanSchachtschabel/m2v-gte-256-edu-v2"
+    "JanSchachtschabel/m2v-gte-256-edu-v2",
+    "JanSchachtschabel/m2v-qwen3-4b-256-edu"
   ],
   "evaluate_teacher": true,
-  "license": "apache-2.0"
+  "license": "apache-2.0",
+  "card": {
+    "show_data_facts": true
+  }
 }

@@ -1,3 +1,4 @@
+import pytest
 from m2vtrain.config import RunConfig
 from m2vtrain.export import metrics_table, write_model_card
 
@@ -159,3 +160,19 @@ def test_windows_teacher_paths_are_not_hub_names(tmp_path):
     assert _is_hub_name("Alibaba-NLP/gte-multilingual-base")
     assert not _is_hub_name("C:/teacher")
     assert not _is_hub_name(r"models\\teacher")
+
+
+def test_model_card_lists_the_series_full_settings_and_credits(tmp_path):
+    from m2vtrain.export import series_results
+
+    config = RunConfig.from_dict({"name": "m-512", "synthetic": {"enabled": True}, "baseline_models": ["intfloat/multilingual-e5-small"]})
+    results = {"model": {"raw": {"keyword_ndcg@10": 0.5}}, "baselines": {}, "test_split": {"fingerprint": "abc"}}
+    sibling = {"model": {"raw": {"keyword_ndcg@10": 0.4}}, "test_split": {"fingerprint": "abc"}}
+    series = series_results(results, [("m-256", sibling)])
+    card = write_model_card(tmp_path, config, results, {}, series).read_text(encoding="utf-8")
+
+    assert "| m-256 | raw | 0.400 |" in card and "same series" in card
+    assert "## Full training settings" in card and '"pca_dims": 256' in card
+    assert "## Credits" in card and "MinishLab" in card and "multilingual-e5-small" in card
+    with pytest.raises(ValueError, match="another test split"):
+        series_results(results, [("other", {"model": {}, "test_split": {"fingerprint": "zzz"}})])

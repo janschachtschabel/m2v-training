@@ -9,7 +9,7 @@ Training data: all six synthetic datasets (CC BY 4.0, one schema, duplicates acr
 the Wikipedia leads (CC BY-SA 4.0), plus `data/keywords.txt` (terms only): the 50k dataset (all five sectors) and
 the per-sector datasets school-180k, university-100k, vocational-50k, adult-education-19k and early-childhood-5k
 from [JanSchachtschabel](https://huggingface.co/JanSchachtschabel); `wikipedia-de-einleitungen` only for
-`m3-512-wiki`.
+`optional-512-wiki`.
 
 ## What goes into training
 
@@ -24,37 +24,47 @@ from [JanSchachtschabel](https://huggingface.co/JanSchachtschabel); `wikipedia-d
 | classifications (subject, sector, content type, target group, level, occupation, learning venue, social form …) | one metadata text per document | metadata text -> document | yes | probes for subject, sector, content type, educational context, target group |
 | Wikipedia (m3 only) | 500,000 leads | title -> lead | no | – |
 
-## The models
+## The series
 
-Settings follow the earlier measurements: 256 -> 512 dimensions gave 2–4 points, 512 -> 1024 only 1–1.5; int8 costs
-practically nothing and halves the size against float16; more vocabulary helps search but hurts subject
-classification; vocabulary quantization costs quality and speed and stays off; train to convergence (early stopping
-with patience 5, up to 40 epochs).
+Three models with the same data and teacher, hence the same teacher embeddings (encoded once, used by all). The
+profiles follow the earlier measurements: 256 -> 512 dimensions gave 2–4 points, 512 -> 1024 only 1–1.5; int8 is
+practically free, half the size of float16 and at 512 dimensions even the fastest format on CPUs; more vocabulary
+helps search and costs 2–3 points of subject F1; vocabulary quantization costs about as much quality as it saves in
+size and makes embedding 40–50 % slower, so it stays off.
 
-| Config | Dimensions | Format | Data | Purpose |
-|---|---|---|---|---|
-| `m1-256.json` | 256 | int8 | education | small and fast, the first model |
-| `m2-512.json` | 512 | int8 | education | good compromise |
-| `m3-512-wiki.json` | 512 | int8 | education + Wikipedia | measures "more data" against m2 |
-| `m4-1024.json` | 1024 | int8 | education | reserve: maximum quality |
-| `smoke.json` | 256 | int8 | 3,000 documents, 2,000 Wikipedia texts | checks GPUs and pipeline in minutes |
+| | Small (`small-256.json`) | Standard (`standard-512.json`, first) | Max quality (`max-1024.json`) |
+|---|---|---|---|
+| Name | `m2v-arctic-256-edu` | `m2v-arctic-512-edu` | `m2v-arctic-1024-edu` |
+| `pca_dims` | 256 | 512 | 1024 |
+| `vocab.min_word_count` / `keyword_min_docs` / `max_vocab_size` | 10 / 3 / 150,000 | 5 / 3 / 300,000 | 3 / 2 / 400,000 |
+| `quantize_to` | int8 | int8 | int8 |
 
-Every run is compared on the same test split with the teacher itself, `intfloat/multilingual-e5-small`,
+Shared: tokenlearn on up to 3M texts (every document keeps its main text), up to 25 epochs, early stopping after 3,
+learning rate 1e-3; pair training on up to 2M pairs, up to 20 epochs, patience 3, learning rate 1e-4; mixed input
+(half raw, half noun base forms), SIF 1e-4; one 5 % test split (grouped by topic, also across datasets, about 20,000
+documents); 5,000 keyword, question and search queries, 10,000 title pairs, up to 100,000 probe training documents.
+`optional-512-wiki.json` is the standard profile plus 1M Wikipedia leads, to measure "more data" against it.
+
+Every model is compared on the same test split with the teacher itself, `intfloat/multilingual-e5-small`,
 `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, `minishlab/potion-multilingual-128M`,
-`JanSchachtschabel/m2v-gte-256-edu` and `-v2`, and TF-IDF, with raw and base-form input. e5 and the teacher get
-their prefixes (`query: ` / `passage: `).
+`JanSchachtschabel/m2v-gte-256-edu`, `-v2` and `m2v-qwen3-4b-256-edu`, and TF-IDF, with raw and base-form input
+(e5 and the teacher with their `query: ` / `passage: ` prefixes). Once all three are done, every model card
+(English, with all settings, results, sources and credits) also lists the other two models of the series:
+`python -m m2vtrain write-card <run> --series <other run> <other run>`.
 
 ## Running on the GPU PC (Windows)
 
 ```powershell
 .\scripts\server.ps1 update
-# no GPU: load and count the data, estimate size and time (report in runs\prepare-*.json)
-.venv\Scripts\python.exe -m m2vtrain prepare configs\arctic-edu\m1-256.json configs\arctic-edu\m2-512.json configs\arctic-edu\m3-512-wiki.json
-# optional smoke test (minutes, both GPUs)
-.\scripts\server.ps1 start configs\arctic-edu\smoke.json
-# everything: teacher embeddings of all three models on both GPUs, then GPU 0: m1 and m3, GPU 1: m2
-.\scripts\server.ps1 start-arctic
+.\scripts\server.ps1 prepare-arctic       # no GPU: load and count the data, estimate size and time
+.\scripts\server.ps1 start configs\arctic-edu\smoke.json   # optional, minutes
+.\scripts\server.ps1 start-arctic         # embeddings on both GPUs, then GPU 0: standard, small; GPU 1: max
 ```
 
-`start-arctic` keeps both cards busy: `m2vtrain embed` first encodes the texts of all three runs in one pass, split
-across both GPUs (shared texts once), then two queues train side by side, one per GPU, from the warm cache.
+## Training time (estimate)
+
+From the rates of the Qwen3-4B run on the same hardware (tokenlearn 0.23 ms per example and epoch, pairs 0.45 ms per
+pair and epoch at 256 dimensions, about 20 % more per doubling of dimensions) and an estimated 400–700 texts/s for
+arctic-embed-l on both cards (not measured): standard 512 about 10–17 h including the teacher embeddings
+(1.3–2.2 h), small 256 about 7.5–12.5 h and max 1024 about 10–16.5 h from the cache. With `start-arctic` the
+standard model is done after about 10–17 h and the whole series after about 18–29 h.

@@ -69,14 +69,14 @@
     "document_prefix": "",
     "cache_dtype": "float16"
   },
-  "pca_dims": 256,
+  "pca_dims": 512,
   "sif_coefficient": 0.0001,
   "input_mode": "mixed",
   "lemma_share": 0.5,
   "vocab": {
-    "max_vocab_size": 250000,
     "min_word_count": 5,
     "keyword_min_docs": 3,
+    "max_vocab_size": 300000,
     "add_lemmas": true,
     "add_lowercase_variants": true,
     "include_keywords": true,
@@ -129,5 +129,8 @@
     "minishlab/potion-multilingual-128M"
   ],
   "evaluate_teacher": true,
-  "license": "apache-2.0"
+  "license": "apache-2.0",
+  "card": {
+    "show_data_facts": true
+  }
 }

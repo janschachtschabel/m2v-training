@@ -5,7 +5,7 @@
 #      from the warm cache and only need the GPU for distillation, tokenlearn, pair training and evaluation.
 #
 # Usage (from the repository folder; start it detached through scripts\server.ps1 start-arctic):
-#   .\scripts\run_parallel.ps1 -Gpu0 configs\arctic-edu\m1-256.json,configs\arctic-edu\m3-512-wiki.json -Gpu1 configs\arctic-edu\m2-512.json
+#   .\scripts\run_parallel.ps1 -Gpu0 configs\arctic-edu\standard-512.json,configs\arctic-edu\small-256.json -Gpu1 configs\arctic-edu\max-1024.json
 # The queues end early once runs\queue.stop exists (scripts\server.ps1 stop).
 # -Gpu0 / -Gpu1 take comma-separated config lists (one string, so the script also works when started with -File).
 param([string]$Gpu0 = "", [string]$Gpu1 = "", [switch]$SkipEmbed)

@@ -177,7 +177,20 @@ def _write_card(args: argparse.Namespace) -> int:
     if not (model_dir / "model.safetensors").is_file():
         print(f"No model.safetensors in {model_dir}", file=sys.stderr)
         return EXIT_FAILED
-    path = write_model_card(model_dir, config, results, results.get("facts", {}))
+    series = None
+    if args.series:
+        from m2vtrain.export import series_results
+
+        try:
+            siblings = [
+                (load_config(Path(other) / "config.json").name, json.loads((Path(other) / "eval.json").read_text(encoding="utf-8")))
+                for other in args.series
+            ]
+            series = series_results(results, siblings)
+        except (OSError, ValueError) as error:
+            print(f"Could not read the series runs: {error}", file=sys.stderr)
+            return EXIT_FAILED
+    path = write_model_card(model_dir, config, results, results.get("facts", {}), series)
     print(f"Wrote {path}")
     return 0
 
@@ -364,11 +377,11 @@ def build_parser() -> argparse.ArgumentParser:
     prepare.add_argument("--no-vocabulary", action="store_true", help="skip building the vocabulary (faster)")
     prepare.add_argument("--token-sample", type=int, default=100_000, help="texts sampled for the token count")
     prepare.add_argument("--gpus", type=int, default=0, help="GPUs for the teacher (default: teacher.devices)")
-    prepare.add_argument("--teacher-tokens-per-second", type=float, default=40_000.0, help="per GPU (assumption)")
-    prepare.add_argument("--tokenlearn-rate", type=float, default=25_000.0, help="examples per second (assumption)")
-    prepare.add_argument("--pairs-rate", type=float, default=12_000.0, help="pairs per second (assumption)")
-    prepare.add_argument("--tokenlearn-epochs", type=float, default=15.0, help="expected epochs (early stopping)")
-    prepare.add_argument("--pairs-epochs", type=float, default=20.0, help="expected epochs (early stopping)")
+    prepare.add_argument("--teacher-tokens-per-second", type=float, default=35_000.0, help="per GPU (estimate for arctic-embed-l)")
+    prepare.add_argument("--tokenlearn-rate", type=float, default=4_350.0, help="examples per second at 256 dims (measured)")
+    prepare.add_argument("--pairs-rate", type=float, default=2_220.0, help="pairs per second at 256 dims (measured)")
+    prepare.add_argument("--tokenlearn-epochs", type=float, default=18.0, help="expected epochs (early stopping)")
+    prepare.add_argument("--pairs-epochs", type=float, default=15.0, help="expected epochs (early stopping)")
     prepare.set_defaults(handler=_prepare)
 
     embed = commands.add_parser(
@@ -386,6 +399,7 @@ def build_parser() -> argparse.ArgumentParser:
     card = commands.add_parser("write-card", help="rewrite the model card of a finished run with the current code")
     card.add_argument("run_dir", help="run folder with config.json and eval.json")
     card.add_argument("--model-dir", help="default: the model folder recorded in the run's status.json")
+    card.add_argument("--series", nargs="+", help="run folders of the other models of the same series (same test split)")
     card.set_defaults(handler=_write_card)
 
     status = commands.add_parser("status", help="show state and current stage of the latest runs")

@@ -10,7 +10,7 @@
 #   start-final [config]   final 5-fold run, teacher embeddings on both GPUs (default: configs/dual-gpu/final-5fold-qwen3-4b.json)
 #   start <config> [gpu]   any config, optionally pinned to GPU 0 or 1
 #   prepare-arctic         CPU only: download and count the data of the arctic-edu models, estimate times
-#   start-arctic           arctic-edu models: teacher embeddings on both GPUs, then GPU 0: 256 + 512-wiki, GPU 1: 512
+#   start-arctic           arctic-edu series: teacher embeddings on both GPUs, then GPU 0: 512 then 256, GPU 1: 1024
 #   status                 runs, GPU load, last queue lines
 #   log [lines]            end of the newest run log
 #   results [run ...]      comparison table of finished runs (Markdown)
@@ -27,8 +27,8 @@ mkdir -p runs
 COMPARE_GPU0=(configs/rtx5060ti-01-gte-reference.json configs/rtx5060ti-02-bge-m3.json configs/rtx5060ti-03-arctic-embed-l-v2.json)
 COMPARE_GPU1=(configs/rtx5060ti-05-qwen3-embedding-4b.json configs/rtx5060ti-04-qwen3-embedding-0.6b.json)
 FINAL_CONFIG=configs/dual-gpu/final-5fold-qwen3-4b.json
-ARCTIC_GPU0=(configs/arctic-edu/m1-256.json configs/arctic-edu/m3-512-wiki.json)
-ARCTIC_GPU1=(configs/arctic-edu/m2-512.json)
+ARCTIC_GPU0=(configs/arctic-edu/standard-512.json configs/arctic-edu/small-256.json)
+ARCTIC_GPU1=(configs/arctic-edu/max-1024.json)
 
 die() { echo "error: $*" >&2; exit 1; }
 
