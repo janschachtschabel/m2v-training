@@ -62,6 +62,14 @@ Every model is compared on the same test split with the teacher itself, `intfloa
 .\scripts\server.ps1 start-arctic         # embeddings on both GPUs, then GPU 0: standard, small; GPU 1: max
 ```
 
+## Reusing the teacher embeddings
+
+The teacher embeddings stay in `cache/teacher/store-<key>/`; nothing in training deletes them. For other projects,
+`m2vtrain export-embeddings <configs> --output <folder>` writes them as parquet (`text`, `kind` =
+document/term/wikipedia, `document_id`, `embedding`) plus `manifest.json`, without a GPU and without encoding anything.
+Only training-split texts are included; they are document embeddings without prefix (arctic embeds queries with
+`query: `).
+
 ## Training time (estimate)
 
 From `m2vtrain prepare` on the GPU PC (2026-12-26): 411,411 documents (390,660 train, 20,751 test), about 30 training

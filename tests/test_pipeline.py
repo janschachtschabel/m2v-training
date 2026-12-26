@@ -495,6 +495,36 @@ def test_prepare_counts_a_run_and_embed_fills_the_cache_for_it(
     run_pipeline(dataclasses.replace(other, evaluate_teacher=False), tmp_path / "runs" / "x2")
 
 
+def test_export_embeddings_writes_the_cached_vectors_with_their_texts(
+    tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path
+):
+    import json
+    from pathlib import Path
+
+    import numpy as np
+    import pyarrow.parquet as pq
+
+    from m2vtrain.archive import export_embeddings
+    from m2vtrain.plan import embed_runs, run_inputs
+    from m2vtrain.targets import encode_with_teacher
+
+    config = _extended_config(tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path)
+    embed_runs([config])
+    manifest = export_embeddings([config], tmp_path / "export", shard_rows=50)
+
+    pool = run_inputs(config, with_pairs=False).pool
+    assert manifest["rows"] == len(set(pool.teacher_texts)) and manifest["missing_from_store"] == 0
+    assert len(manifest["shards"]) > 1 and set(manifest["rows_per_kind"]) == {"document", "term", "wikipedia"}
+    assert json.loads((tmp_path / "export" / "manifest.json").read_text())["teacher"] == config.teacher.model_name
+    table = pq.read_table(tmp_path / "export" / "data").to_pandas()
+    assert len(table) == manifest["rows"] and table["text"].is_unique
+    documents = table[table["kind"] == "document"]
+    assert (documents["document_id"] != "").all() and (table[table["kind"] == "wikipedia"]["document_id"] == "").all()
+    sample = table["text"].iloc[:5].tolist()
+    expected = encode_with_teacher(sample, config.teacher, Path(config.cache_dir) / "teacher")
+    np.testing.assert_allclose(np.stack(table["embedding"].iloc[:5].to_numpy()), expected, rtol=1e-3, atol=1e-3)
+
+
 def test_cli_prepare_writes_a_report(tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path, capsys):
     config = _extended_config(tiny_teacher, synthetic_dataset, sector_dataset, wikipedia_dataset, tmp_path)
     path = save_config(config, tmp_path / "c.json")
