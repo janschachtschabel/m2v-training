@@ -46,8 +46,8 @@ kostet etwa so viel Qualität, wie sie an Größe spart, und macht das Einbetten
 | `vocab.min_word_count` / `keyword_min_docs` / `max_vocab_size` | 10 / 3 / 150.000 | 5 / 3 / 300.000 | 3 / 2 / 400.000 |
 | `quantize_to` | int8 | int8 | int8 |
 
-Für alle drei gleich: Tokenlearn mit bis zu 3 Mio. Texten (der Haupttext jedes Dokuments bleibt immer drin), bis zu
-25 Epochen mit Early Stopping nach 3, Lernrate 1e-3; Paar-Training mit bis zu 2 Mio. Paaren, bis zu 20 Epochen,
+Für alle drei gleich: Tokenlearn mit bis zu 6 Mio. Texten (der Haupttext jedes Dokuments bleibt immer drin), bis zu
+25 Epochen mit Early Stopping nach 3, Lernrate 1e-3; Paar-Training mit bis zu 4 Mio. Paaren, bis zu 20 Epochen,
 Geduld 3, Lernrate 1e-4; Eingabe gemischt (Hälfte Rohtext, Hälfte Nomen-Grundformen), SIF 1e-4; einzelner Testteil
 von 5 % (nach Thema getrennt, auch über Datensätze hinweg, rund 20.000 Dokumente); Evaluation mit 5.000 Keyword-,
 5.000 Fragen- und 5.000 Suchanfragen-Queries, 10.000 Titelpaaren und bis zu 100.000 Trainingsdokumenten für die
@@ -93,25 +93,25 @@ Cache. Ein abgebrochener Lauf setzt beim nächsten Start dort fort, wo der Cache
 
 ## Trainingszeit (Schätzung)
 
-Zahlen aus `m2vtrain prepare` auf dem GPU-PC (26.12.2026): 411.411 Dokumente (390.660 Training, 20.751 Test),
-3,38 Mio. Tokenlearn-Beispiele, 3,03 Mio. verschiedene Lehrertexte (im Mittel 67 Tokens, keiner abgeschnitten, rund
-203 Mio. Tokens), 2 Mio. Paare (von 17,9 Mio. möglichen). Alle drei Profile nutzen denselben Lehrer-Store; die
-Wikipedia-Variante braucht 1 Mio. Texte zusätzlich. Raten: Qwen3-4B-Lauf vom 8.11. auf derselben Hardware
-(Tokenlearn 0,23 ms pro Beispiel und Epoche, Paare 0,45 ms pro Paar und Epoche bei 256 Dimensionen, etwa 20 % mehr pro
-Verdopplung der Dimensionen); der erste Wert gilt für 18 Tokenlearn- und 15 Paar-Epochen, der zweite für 25 und 20.
-Das Lehrer-Tempo von arctic-embed-l ist angenommen (35.000 Tokens/s pro GPU), nicht gemessen; bis 2 h sind möglich.
+Zahlen aus `m2vtrain prepare` auf dem GPU-PC (26.12.2026): 411.411 Dokumente (390.660 Training, 20.751 Test), rund
+30 Lerntexte pro Dokument (Haupttext, Metadaten, Volltext-Stücke, 10 Fragen, 10 Antworten, 6 Suchanfragen, 3 Lernziele)
+und 17,9 Mio. mögliche Paare. Mit den alten Obergrenzen (3 Mio. Texte, 2 Mio. Paare) waren es 3,38 Mio.
+Tokenlearn-Beispiele und 3,03 Mio. verschiedene Lehrertexte (im Mittel 67 Tokens, keiner abgeschnitten). Jan hat am
+26.12. auf 6 Mio. Texte und 4 Mio. Paare für alle drei Modelle erhöht, weil die Datenmenge der größte Hebel war. Alle
+Profile nutzen denselben Lehrer-Store. Raten: Qwen3-4B-Lauf vom 8.11. auf derselben Hardware (Tokenlearn 0,23 ms pro
+Beispiel und Epoche, Paare 0,45 ms pro Paar und Epoche bei 256 Dimensionen, etwa 20 % mehr pro Verdopplung), 18
+Tokenlearn- und 15 Paar-Epochen; mit mehr Daten pro Epoche stoppt das Training oft früher.
 
 | Schritt | Standard 512 | Klein 256 | Max. 1024 |
 |---|---|---|---|
-| Lehrer-Embeddings (einmal für alle, beide GPUs) | 0,8–2 h | aus dem Cache | aus dem Cache |
+| Lehrer-Embeddings (einmal für alle, beide GPUs) | 2–4 h | aus dem Cache | aus dem Cache |
 | Destillation | 10 min | 10 min | 10 min |
-| Tokenlearn | 4,7–6,5 h | 3,9–5,4 h | 5,4–7,6 h |
-| Paar-Training | 4,5–6,0 h | 3,8–5,0 h | 5,3–7,0 h |
+| Tokenlearn (~6,4 Mio. Beispiele) | ~8,8 h | ~7,3 h | ~10,3 h |
+| Paar-Training (4 Mio. Paare) | ~9,0 h | ~7,5 h | ~10,5 h |
 | Evaluation | 1,5 h | 1,5 h | 1,5 h |
-| **zusammen** | **11,6–15 h** (inkl. Lehrer) | **9,3–12 h** | **12,4–16 h** |
+| **zusammen ohne Lehrer** | **~19,5 h** | **~16,5 h** | **~22,5 h** |
 | Modellgröße (int8) | 282 MB | 123 MB | 666 MB |
 
-Mit `start-arctic` ist das Standard-Modell nach etwa 12–16 Stunden fertig, Max. Qualität auf GPU 1 nach etwa
-13–18 Stunden und die ganze Serie mit dem Klein-Modell auf GPU 0 nach etwa 21–28 Stunden. `optional-512-wiki` kostet
-etwa 14,5–18,7 h. Die echte Lehrer-Rate zeigt der erste Lauf im Log (`Teacher part: … texts/s`). Speicher: `prepare`
-braucht bis 20 GB RAM, ein Lauf ähnlich viel; der Lehrer-Cache in float16 rund 6,2 GB (mit Wikipedia 8,2 GB).
+Mit `start-arctic` ist das Standard-Modell nach etwa 22–24 Stunden fertig, Max. Qualität auf GPU 1 nach etwa
+25–27 Stunden und die ganze Serie mit dem Klein-Modell auf GPU 0 nach etwa 38–40 Stunden. Die echte Lehrer-Rate zeigt
+der erste Lauf im Log (`Teacher part: … texts/s`).
