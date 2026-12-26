@@ -181,20 +181,37 @@ def _write_card(args: argparse.Namespace) -> int:
     if not (model_dir / "model.safetensors").is_file():
         print(f"No model.safetensors in {model_dir}", file=sys.stderr)
         return EXIT_FAILED
+    renames = dict(item.split("=", 1) for item in (args.rename or []) if "=" in item)
+    if config.name in renames:
+        import dataclasses
+
+        config = dataclasses.replace(config, name=renames[config.name])
+    benchmark = None
+    if args.benchmark:
+        from m2vtrain.benchmark import BenchmarkResults
+
+        try:
+            benchmark = BenchmarkResults.from_json(json.loads(Path(args.benchmark).read_text(encoding="utf-8")))
+        except (OSError, ValueError) as error:
+            print(f"Could not read the benchmark results: {error}", file=sys.stderr)
+            return EXIT_FAILED
     series = None
     if args.series:
         from m2vtrain.export import series_results
 
         try:
             siblings = [
-                (load_config(Path(other) / "config.json").name, json.loads((Path(other) / "eval.json").read_text(encoding="utf-8")))
+                (
+                    renames.get(load_config(Path(other) / "config.json").name, load_config(Path(other) / "config.json").name),
+                    json.loads((Path(other) / "eval.json").read_text(encoding="utf-8")),
+                )
                 for other in args.series
             ]
             series = series_results(results, siblings)
         except (OSError, ValueError) as error:
             print(f"Could not read the series runs: {error}", file=sys.stderr)
             return EXIT_FAILED
-    path = write_model_card(model_dir, config, results, results.get("facts", {}), series)
+    path = write_model_card(model_dir, config, results, results.get("facts", {}), series, benchmark=benchmark)
     print(f"Wrote {path}")
     return 0
 
@@ -325,6 +342,28 @@ def _reevaluate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _benchmark(args: argparse.Namespace) -> int:
+    from m2vtrain.benchmark import BenchmarkModel, model_size_mb, run_benchmark
+
+    _console_logging()
+    models = []
+    for item in args.model:
+        label, _, name = item.partition("=")
+        if not name:
+            label, name = Path(item).name or item, item
+        models.append(BenchmarkModel(label=label, name=name, size_mb=model_size_mb(name)))
+    try:
+        results = run_benchmark(models, Path(args.output), args.tasks or None, extra=not args.no_extra, batch_size=args.batch_size)
+    except ImportError as error:
+        print(f"Missing optional dependency ({error}); install with: pip install -e .[bench]", file=sys.stderr)
+        return EXIT_FAILED
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"Wrote {Path(args.output) / 'results.json'} ({len(results.scores)} models, {len(results.tasks)} tasks)")
+    return 0
+
+
 def _compare(args: argparse.Namespace) -> int:
     from m2vtrain.report import comparison_table
 
@@ -451,6 +490,16 @@ def build_parser() -> argparse.ArgumentParser:
     reeval.add_argument("--redo", action="store_true", help="also evaluate the model and kept baselines again")
     reeval.set_defaults(handler=_reevaluate)
 
+    bench = commands.add_parser(
+        "benchmark", help="German MTEB benchmarks (MTEB(deu, v1) + WebFAQ, MIRACL-HN, GermanGovService) for several models"
+    )
+    bench.add_argument("--model", action="append", required=True, help="LABEL=NAME (Hub id or local folder); repeat")
+    bench.add_argument("--output", required=True, help="folder for results.json and the mteb cache (resumable)")
+    bench.add_argument("--tasks", nargs="*", help="only these tasks")
+    bench.add_argument("--no-extra", action="store_true", help="only MTEB(deu, v1)")
+    bench.add_argument("--batch-size", type=int, default=64)
+    bench.set_defaults(handler=_benchmark)
+
     compare = commands.add_parser("compare", help="print a Markdown table comparing finished runs")
     compare.add_argument("runs", nargs="*", help="run folders (default: all folders in runs/)")
     compare.add_argument("--mode", choices=["raw", "lemma"], default="raw", help="evaluation input mode")
@@ -461,6 +510,8 @@ def build_parser() -> argparse.ArgumentParser:
     card.add_argument("run_dir", help="run folder with config.json and eval.json")
     card.add_argument("--model-dir", help="default: the model folder recorded in the run's status.json")
     card.add_argument("--series", nargs="+", help="run folders of the other models of the same series (same test split)")
+    card.add_argument("--benchmark", help="results.json of `m2vtrain benchmark` (labels = published model names)")
+    card.add_argument("--rename", nargs="+", help="OLD=NEW: publish runs under other names (this one and the series)")
     card.add_argument(
         "--show-data-facts", action="store_true", help="show document, text and pair counts (only for public data)"
     )

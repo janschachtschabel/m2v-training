@@ -92,6 +92,26 @@ Serie in einem Durchgang, aufgeteilt auf beide GPUs. Danach trainieren zwei Wart
 Cache. Ein abgebrochener Lauf setzt beim nächsten Start dort fort, wo der Cache aufhört. Nur das Standard-Modell:
 `.\scripts\server.ps1 start configs\arctic-edu\standard-512.json` (Lehrer auf beiden GPUs, dann GPU 0).
 
+## Deutsche Standard-Benchmarks (MTEB)
+
+Für Bestenlisten vergleichbare Werte: `m2vtrain benchmark` rechnet mit dem `mteb`-Paket den kompletten
+Leaderboard-Benchmark MTEB(deu, v1) (19 Aufgaben: Klassifikation, Clustering, Paar-Klassifikation, Reranking,
+Retrieval, STS) plus WebFAQ (deutsch), MIRACL deutsch mit harten Negativen und GermanGovService. Vergleichsmodelle
+laufen über mteb mit ihren dokumentierten Präfixen; Ergebnisse und mteb-Cache liegen im Ausgabeordner, ein
+abgebrochener Lauf setzt fort. Die Karte bekommt daraus eine Grafik mit neun Panels und die Tabellen:
+
+```powershell
+.venv\Scripts\pip install -e .[bench]
+.venv\Scripts\python.exe -m m2vtrain benchmark --output runs\mteb-de `
+  --model m2v-arctic-l-v2-512-de-edu=models\<lauf-512> --model m2v-arctic-l-v2-256-de-edu=models\<lauf-256> `
+  --model m2v-arctic-l-v2-1024-de-edu=models\<lauf-1024> --model snowflake-arctic-embed-l-v2.0=Snowflake/snowflake-arctic-embed-l-v2.0 `
+  --model granite-97m-r2=ibm-granite/granite-embedding-97m-multilingual-r2 --model multilingual-e5-small=intfloat/multilingual-e5-small `
+  --model all-MiniLM-L6-v2=sentence-transformers/all-MiniLM-L6-v2 --model potion-multilingual-128M=minishlab/potion-multilingual-128M
+.venv\Scripts\python.exe -m m2vtrain write-card runs\<lauf-512> --series runs\<lauf-256> runs\<lauf-1024> `
+  --benchmark runs\mteb-de\results.json --rename m2v-arctic-512-edu=m2v-arctic-l-v2-512-de-edu `
+  m2v-arctic-256-edu=m2v-arctic-l-v2-256-de-edu m2v-arctic-1024-edu=m2v-arctic-l-v2-1024-de-edu
+```
+
 ## Lehrer-Embeddings weiterverwenden
 
 Die Lehrer-Embeddings bleiben im Store `cache/teacher/store-<schlüssel>/` liegen; nichts im Training löscht sie.

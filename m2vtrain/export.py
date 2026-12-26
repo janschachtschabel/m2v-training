@@ -509,14 +509,53 @@ from [m2v-training](https://github.com/janschachtschabel/m2v-training).
 """
 
 
+def benchmark_section(model_dir: Path, config: RunConfig, benchmark, series: Sequence[str]) -> str:
+    """German MTEB results: chart (written to `model_dir`/benchmark_de.png), summary and per-task tables."""
+    from m2vtrain.benchmark import BENCHMARK, markdown_tables, panel_chart
+
+    name = config.name
+    sizes = {model["label"]: model.get("size_mb") for model in benchmark.models}
+    size_line = " · ".join(
+        f"{label} {size:,.0f} MB" for label, size in sizes.items() if size is not None and label in benchmark.scores
+    )
+    panel_chart(
+        benchmark, Path(model_dir) / "benchmark_de.png", f"German benchmarks (MTEB) · {name}",
+        f"Same mteb pipeline for every model, higher is better in every panel. Size: {size_line}" if size_line else
+        "Same mteb pipeline for every model, higher is better in every panel.",
+        highlight=name, series=series,
+    )
+    (Path(model_dir) / "benchmark_results.json").write_text(
+        json.dumps(benchmark.to_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    version = benchmark.info.get("mteb_version", "?")
+    return f"""## German benchmarks (MTEB)
+
+Standard German tasks, run with [mteb](https://github.com/embeddings-benchmark/mteb) {version}, so the numbers
+are comparable with the [MTEB leaderboard](https://huggingface.co/spaces/mteb/leaderboard): the full {BENCHMARK}
+benchmark plus WebFAQ (German), MIRACL German with hard negatives and German government services. Comparison
+models run through mteb's reference implementations with the prompts their authors documented (e5
+`query: ` / `passage: `, arctic `query: `), in the precision those load; this model and the other Model2Vec models run as they
+are (no prompts, this one in {config.quantize_to or "float32"}). None of these tasks' data was used in training,
+but the Wikipedia leads used in training overlap in domain with GermanQuAD, GermanDPR and MIRACL.
+
+![German MTEB benchmarks](benchmark_de.png)
+
+{markdown_tables(benchmark, highlight=name, series=series)}
+"""
+
+
 def write_model_card(
     model_dir: Path,
     config: RunConfig,
     results: Mapping,
     facts: Mapping[str, object],
     series: Mapping[str, Mapping] | None = None,
+    benchmark=None,
 ) -> Path:
     """Write README.md (replacing model2vec's generic card) plus the run config and the raw evaluation results.
+
+    `benchmark` (a `m2vtrain.benchmark.BenchmarkResults` with this model under its config name) adds the German
+    MTEB section with a panel chart (benchmark_de.png) and benchmark_results.json.
 
     `facts` are run statistics shown under "Training", e.g. document and vocabulary counts. `series` (name ->
     `model` results by input mode, see `series_results`) adds the other models of the same series to the
@@ -581,6 +620,8 @@ embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
 """
     if series:
         card += "\nRows named after other models (" + ", ".join(f"`{name}`" for name in series) + ") are the other models of the same series, evaluated on the same test split.\n"
+    if benchmark is not None:
+        card += "\n" + benchmark_section(model_dir, config, benchmark, list(series or ()))
     attribution = attribution_section(config)
     if attribution:
         card += "\n" + attribution

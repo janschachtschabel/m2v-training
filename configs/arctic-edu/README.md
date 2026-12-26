@@ -63,6 +63,14 @@ base-form input
 .\scripts\server.ps1 start-arctic         # embeddings on both GPUs, then GPU 0: standard, small; GPU 1: max
 ```
 
+## German standard benchmarks (MTEB)
+
+`m2vtrain benchmark --output <folder> --model LABEL=NAME ...` (needs `pip install -e .[bench]`) runs the full
+leaderboard benchmark MTEB(deu, v1) (19 tasks) plus WebFAQ (German), MIRACL German with hard negatives and
+GermanGovService through `mteb`, so the scores compare with the MTEB leaderboard; it resumes from its cache.
+`write-card <run> --benchmark <folder>/results.json` adds a nine-panel chart and the tables to the card;
+`--rename OLD=NEW ...` publishes the runs under their final names (`m2v-arctic-l-v2-{256,512,1024}-de-edu`).
+
 ## Reusing the teacher embeddings
 
 The teacher embeddings stay in `cache/teacher/store-<key>/`; nothing in training deletes them. For other projects,
