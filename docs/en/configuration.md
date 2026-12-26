@@ -15,12 +15,23 @@ Unknown keys and wrong types are rejected with an error message.
 | `data_files` | `[]` | local exports (`;`-separated CSV, `.csv.gz`); glob patterns allowed; optional with the synthetic dataset |
 | `synthetic.enabled` | `false` | use the synthetic dataset |
 | `synthetic.dataset` | `JanSchachtschabel/synthetic-german-educational-materials-50k` | Hub id, local folder or parquet file |
+| `synthetic.datasets` | `[]` | several datasets with the same schema (e.g. the per-sector datasets); replaces `dataset` |
+| `synthetic.deduplicate` | `true` | skip records whose id or title and description already occurred in an earlier dataset |
 | `synthetic.revision` | `null` | pin a Hub revision (commit or tag) for reproducibility |
 | `synthetic.splits` | all three | which of the dataset's splits to read (separation is done by `m2vtrain`) |
 | `synthetic.use_fulltext`, `fulltext_chunk_chars` | `true`, 1200 | full texts as tokenlearn texts and vocabulary, in chunks of whole paragraphs |
 | `synthetic.use_questions`, `max_questions_per_doc` | `true`, 3 | questions as tokenlearn texts and question -> document pairs |
 | `synthetic.use_answers` | `false` | answers as extra tokenlearn texts and question -> answer pairs |
-| `synthetic.use_metadata` | `false` | one extra training text per record from subject, topic, target group, level and material type |
+| `synthetic.use_metadata` | `false` | one extra training text per record from all classifications (subject, topic, target group, level, material type, sector, occupation, learning venue, social form …) |
+| `synthetic.metadata_pairs` | `false` | also a pair metadata text -> document (for faceted queries) |
+| `synthetic.use_search_queries` | `false` | search queries as tokenlearn texts and pairs query -> document (the evaluation always uses them) |
+| `synthetic.use_learning_objectives` | `false` | learning objectives as tokenlearn texts and pairs objective -> document |
+| `synthetic.use_entities` | `false` | named entities and key terms as pairs name -> document; names used by at least `entity_min_docs` (2) records become tokenlearn terms, with their spellings in the texts as variants, at most `max_entity_terms` |
+| `synthetic.include_fictional_entities`, `max_entities_per_doc` | `false`, `null` | keep invented names of the generated texts; cap entities per record |
+| `wikipedia.enabled` | `false` | lead sections of German Wikipedia ([JanSchachtschabel/wikipedia-de-einleitungen](https://huggingface.co/datasets/JanSchachtschabel/wikipedia-de-einleitungen), CC BY-SA 4.0) as extra training texts; never in the evaluation |
+| `wikipedia.field`, `chunk_chars` | `excerpt`, 1200 | `excerpt` (up to 600 characters) or `text` (whole lead, in chunks) |
+| `wikipedia.max_articles`, `min_chars` | 300000, 80 | sample of articles, skip short texts |
+| `wikipedia.tokenlearn`, `pairs`, `add_to_vocabulary` | `true`, `true`, `false` | as tokenlearn texts, as pairs title -> text, for the vocabulary |
 | `synthetic.max_documents` | `null` | sample a subset (smoke tests) |
 | `keyword_lists.files` | `[]` | keyword lists, one term per line |
 | `keyword_lists.min_count`, `max_keywords` | 1, `null` | filter by the count column, cap the number of terms |
@@ -39,8 +50,10 @@ Unknown keys and wrong types are rejected with an error message.
 | `cross_validation.shared_vocabulary` | `false` | one vocabulary and distillation for all folds (faster, slightly optimistic) |
 | `seed` | 42 | split, sampling and training seed |
 | `eval.*` | | numbers of queries, probe options |
+| `eval.probe_fields` | `[]` | further classifications with their own probe like the subject, e.g. `education_sector`, `content_type`, `educational_context`, `target_group` |
+| `eval.max_search_queries`, `max_entity_queries` | 2000, 1000 | queries of the search-query and entity tasks |
 | `eval_modes` | `["raw", "lemma"]` | input modes of the evaluation |
-| `baseline_models` | `[]` | Model2Vec or Sentence Transformers models evaluated next to the new one |
+| `baseline_models` | `[]` | Model2Vec or Sentence Transformers models evaluated next to the new one; e5 and arctic-embed get their prefixes (`query: `, `passage: `) automatically |
 | `evaluate_teacher` | `false` | also evaluate the teacher (slow) |
 
 ## Teacher
@@ -51,14 +64,19 @@ Unknown keys and wrong types are rejected with an error message.
 | `teacher.trust_remote_code` | `true` for gte | only for models with their own code |
 | `teacher.pooling` | `mean` | pooling for distillation: `mean`, `last` (decoders such as Qwen3), `first` (CLS), `pooler` |
 | `teacher.document_prefix` | `""` | text put before every document, e.g. `"passage: "` for e5 |
+| `teacher.query_prefix` | `""` | text put before queries, only when the teacher itself is evaluated (`"query: "` for arctic-embed and e5) |
+| `teacher.cache_dtype` | `float32` | `float16` halves the disk space of teacher embeddings and the memory of the targets |
 | `teacher.batch_size` | 64 | texts per teacher step |
 | `teacher.max_seq_length` | `null` | cap the teacher input in tokens (memory grows quadratically with length) |
 | `teacher.dtype` | `auto` | `float16`/`bfloat16` on a GPU halve memory and time; the CPU always uses float32 |
 | `teacher.device` | `null` (auto) | `cuda`, `cuda:0`, `cpu`, `mps` |
 | `teacher.devices` | `[]` | several GPUs for the teacher embeddings, e.g. `["cuda:0", "cuda:1"]`: one teacher copy per GPU, texts split evenly; does not change the cache key ([dual-gpu.md](dual-gpu.md)) |
 
-Changing `max_seq_length` or `dtype` changes the cache key of the teacher embeddings (default values keep older
-caches valid).
+Teacher embeddings are stored per text in `cache/teacher/store-<key>/`: every run with the same teacher, prefix,
+`max_seq_length`, `dtype` and `cache_dtype` reuses texts already encoded, even when its other texts differ (other
+dimensions, more data, other folds). `m2vtrain embed <config…>` encodes them for several runs in one pass;
+`m2vtrain prepare <config…>` counts without a GPU how many are still missing. Whole-list cache files of earlier
+versions (`<hash>.npy`) are still read.
 
 ## Model and training
 
@@ -68,8 +86,9 @@ caches valid).
 | `vocab.max_vocab_size` | 200000 | cap for added vocabulary (keywords are always kept) |
 | `vocab.min_word_count`, `keyword_min_docs` | 5, 3 | minimum frequency of corpus words and document keywords |
 | `vocab.add_lemmas`, `add_lowercase_variants`, `include_keywords` | `true` | which entries are added |
+| `vocab.include_entities` | `false` | entities of the synthetic datasets count as keywords (more vocabulary) |
 | `input_mode`, `lemma_share` | `mixed`, 0.5 | static model input during training: `raw`, `lemma` or a mix |
-| `tokenlearn.enabled`, `max_texts` | `true`, `null` | tokenlearn on (all) texts |
+| `tokenlearn.enabled`, `max_texts` | `true`, `null` | tokenlearn on (all) texts; with a cap every document keeps its main text, the rest is sampled |
 | `tokenlearn.train.*` | lr 1e-3, early stopping 5 | `max_epochs`, `learning_rate`, `batch_size`, `device` |
 | `pairs.enabled`, `max_pairs` | `false`, 500000 | contrastive pair training and its cap (`null`: all pairs) |
 | `pairs.train.*` | lr 1e-4, early stopping 5 | as above |
@@ -100,5 +119,7 @@ caches valid).
 | `configs/dual-gpu/final-5fold-qwen3-4b-512.json` | the same with 512 dimensions (reuses the cached teacher embeddings of the 256 run) |
 | `configs/qwen3-4b-edu/full.json` | one run on both GPUs: Qwen3-Embedding-4B, all keywords, full texts, descriptions, questions, answers and metadata, single held-out split |
 | `configs/qwen3-4b-edu/smoke.json` | the same recipe on 1,200 records, to check the GPU setup in minutes |
+| `configs/arctic-edu/*.json` | arctic-embed-l-v2.0 teacher, all six synthetic datasets with all fields and 1M Wikipedia leads: series of small (256), standard (512, first) and max quality (1024), all int8; see [configs/arctic-edu/README.md](../../configs/arctic-edu/README.md) |
+| `configs/experiments/*.json` | short runs on 8,000 records (dimensions, vocabulary, PCA without training); results in [experiments.md](experiments.md) |
 
 All of them expect `data/keywords.txt`; remove `keyword_lists` to train on the synthetic dataset alone.

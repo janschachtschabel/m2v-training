@@ -37,7 +37,7 @@ def test_document_prefix_changes_the_cache_key(tiny_teacher, tmp_path):
     encode_with_teacher(
         ["Bruch"], TeacherOptions(model_name=tiny_teacher, device="cpu", document_prefix="passage: "), cache_dir=tmp_path
     )
-    assert len(list(tmp_path.glob("*.npy"))) == 2
+    assert len(list(tmp_path.glob("store-*"))) == 2
 
 
 def test_auto_device_is_accepted(tiny_teacher, tmp_path):
@@ -76,7 +76,7 @@ def test_interrupted_featurization_resumes_from_finished_chunks(tiny_teacher, tm
     assert encoded_batches == [["die Pflanze", "Satz"], ["des"]]
     fresh = encode_with_teacher(texts, options, cache_dir=tmp_path / "fresh", chunk_size=2)
     np.testing.assert_allclose(resumed, fresh, rtol=1e-5, atol=1e-6)
-    assert not list(tmp_path.glob("*.chunk*"))  # chunk files are cleaned up once the result is cached
+    assert not list(tmp_path.rglob("*.partial*"))  # every part was written completely
 
 
 def test_changed_local_teacher_invalidates_cache(tiny_teacher, tmp_path):
@@ -90,7 +90,7 @@ def test_changed_local_teacher_invalidates_cache(tiny_teacher, tmp_path):
     weights = next(teacher_copy.glob("*.safetensors"))
     os.utime(weights, (weights.stat().st_atime, weights.stat().st_mtime + 100))
     encode_with_teacher(["Bruch"], options, cache_dir=tmp_path / "cache")
-    assert len(list((tmp_path / "cache").glob("*.npy"))) == 2
+    assert len(list((tmp_path / "cache").glob("store-*"))) == 2
 
 
 def test_reduce_targets_always_centers():
@@ -168,3 +168,47 @@ def test_devices_do_not_change_the_cache_key_and_must_be_distinct(tiny_teacher):
     assert targets._cache_key(["Bruch"], one) == targets._cache_key(["Bruch"], two)
     with pytest.raises(ValueError, match="repeat"):
         TeacherOptions(model_name=tiny_teacher, devices=("cuda:0", "cuda:0"))
+
+
+def test_store_shares_embeddings_between_different_text_lists(tiny_teacher, tmp_path, monkeypatch):
+    options = TeacherOptions(model_name=tiny_teacher, device="cpu")
+    first = encode_with_teacher(["Bruch", "Licht", "Bruch"], options, cache_dir=tmp_path)
+    np.testing.assert_array_equal(first[0], first[2])
+
+    encoded = []
+    real_loader = targets.load_teacher
+
+    def spying_loader(opts):
+        teacher = real_loader(opts)
+        real_encode = teacher.encode
+        teacher.encode = lambda batch, **kwargs: encoded.append(list(batch)) or real_encode(batch, **kwargs)
+        return teacher
+
+    monkeypatch.setattr(targets, "load_teacher", spying_loader)
+    second = encode_with_teacher(["Satz", "Licht", "Bruch"], options, cache_dir=tmp_path)
+    assert encoded == [["Satz"]]  # only the new text is encoded
+    np.testing.assert_allclose(second[1:], first[[1, 0]], rtol=1e-6)
+
+
+def test_float16_cache_dtype_halves_storage(tiny_teacher, tmp_path):
+    options = TeacherOptions(model_name=tiny_teacher, device="cpu", cache_dtype="float16")
+    vectors = encode_with_teacher(["Bruch", "Licht"], options, cache_dir=tmp_path)
+    assert vectors.dtype == np.float16
+    reference = encode_with_teacher(["Bruch", "Licht"], TeacherOptions(model_name=tiny_teacher, device="cpu"), tmp_path)
+    np.testing.assert_allclose(vectors.astype(np.float32), reference, atol=2e-3)
+
+
+def test_reduce_targets_matches_sklearn_pca():
+    from sklearn.decomposition import PCA
+
+    vectors = np.random.RandomState(1).randn(300, 16).astype(np.float32)
+    ours = reduce_targets(vectors, 4)
+    reference = PCA(n_components=4, random_state=0).fit_transform(vectors)
+    np.testing.assert_allclose(np.abs(ours), np.abs(reference), atol=1e-4)
+
+
+def test_reduce_targets_with_rows_and_float16_input():
+    vectors = np.random.RandomState(2).randn(40, 8).astype(np.float16)
+    reduced = reduce_targets(vectors, 3, rows=[5, 5, 7, 9])
+    assert reduced.shape == (4, 3) and reduced.dtype == np.float32
+    np.testing.assert_array_equal(reduced[0], reduced[1])

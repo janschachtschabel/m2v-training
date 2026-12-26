@@ -29,6 +29,8 @@ class VocabOptions:
     add_lemmas: bool = True
     add_lowercase_variants: bool = True
     include_keywords: bool = True
+    # Named entities of the synthetic datasets count as keywords (same `keyword_min_docs`); needs include_keywords.
+    include_entities: bool = False
 
 
 def _word_counts(texts: Iterable[str], min_count: int) -> Counter[str]:

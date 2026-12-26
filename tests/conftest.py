@@ -243,3 +243,86 @@ def write_synthetic_dataset(folder: Path, records: int = 60) -> Path:
 @pytest.fixture
 def synthetic_dataset(tmp_path: Path) -> Path:
     return write_synthetic_dataset(tmp_path / "synthetic")
+
+
+def write_sector_dataset(folder: Path, records: int = 40, overlap_from: Path | None = None) -> Path:
+    """A tiny sector dataset with the extra fields of the per-sector datasets (search queries, learning
+    objectives, entities with fictional flags and surface forms, more metadata). With `overlap_from`, its first
+    record repeats the first record of that dataset (same id), as the sector datasets may extend the 50k one."""
+    import pandas as pd
+
+    rows = []
+    for i in range(records):
+        word, subject, topic_uri = SYNTHETIC_TOPICS[i % len(SYNTHETIC_TOPICS)]
+        topic = f"{word} Beruf {i % 8}"
+        rows.append(
+            {
+                "id": f"beruf-{i:04d}",
+                "education_sector": "vocational",
+                "language": "de",
+                "title": f"{word} im Betrieb {i}",
+                "description": f"Wie der {word} im Betrieb {i} genutzt wird.",
+                "keywords": [word, "Ausbildung"],
+                "fulltext": f"# {word}\n\nIm Betrieb nutzt man den {word}s und den Pythagoras.",
+                "qa_pairs": [{"question": f"Wozu dient {word} {i}?", "answer": "Zur Arbeit.", "type": "erinnern"}],
+                "learning_objectives": [{"objective": f"{word} im Betrieb anwenden", "operator": "anwenden", "level": "x"}],
+                "search_queries": [f"{word.lower()} betrieb", f"{word.lower()} ausbildung {i % 4}"],
+                "entities": [
+                    {"name": "Pythagoras", "type": "Person", "category": "x", "kind": "proper_name", "text": "Pythagoras",
+                     "fictional": False, "spans": [[0, 10]]},
+                    {"name": word, "type": "Begriff", "category": "x", "kind": "term", "text": f"{word}s",
+                     "fictional": False, "spans": [[0, 5]]},
+                    {"name": f"Firma Erfunden {i}", "type": "Organisation", "category": "x", "kind": "proper_name",
+                     "text": "Firma", "fictional": True, "spans": [[0, 5]]},
+                ],
+                "subject": [subject],
+                "discipline": [subject],
+                "content_type": ["Arbeitsblatt" if i % 2 else "Fallstudie"],
+                "educational_context": ["Berufliche Bildung"],
+                "target_group": ["Lerner/in"],
+                "level": "DQR 4",
+                "text_type": "Text",
+                "learning_venue": "Berufsschule" if i % 3 else None,
+                "topic": topic,
+                "topic_uri": f"{topic_uri}-beruf-{i % 8}",
+            }
+        )
+    frame = pd.DataFrame(rows)
+    if overlap_from is not None:
+        first = pd.read_parquet(next(Path(overlap_from).rglob("train-*.parquet"))).iloc[:1]
+        frame = pd.concat([first, frame], ignore_index=True)
+    data = Path(folder) / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    frame.to_parquet(data / "train-00000-of-00001.parquet", index=False)
+    return Path(folder)
+
+
+@pytest.fixture
+def sector_dataset(tmp_path: Path, synthetic_dataset: Path) -> Path:
+    return write_sector_dataset(tmp_path / "sector", overlap_from=synthetic_dataset)
+
+
+def write_wikipedia(folder: Path, articles: int = 30) -> Path:
+    import pandas as pd
+
+    rows = [
+        {
+            "wikidata_id": f"Q{i}",
+            "title": f"{TEACHER_WORDS[i % len(TEACHER_WORDS)]} Artikel {i}",
+            "excerpt": f"Der Satz des Pythagoras und die Pflanze {i} sind Themen eines langen Lexikonartikels Nummer {i}.",
+            "text": f"Der Satz des Pythagoras und die Pflanze {i}. " * 20,
+            "truncated": False,
+            "url": f"https://de.wikipedia.org/wiki/A{i}",
+        }
+        for i in range(articles)
+    ]
+    rows.append({"wikidata_id": "Q999", "title": "Kurz", "excerpt": "Zu kurz.", "text": "Zu kurz.", "truncated": False, "url": "x"})
+    data = Path(folder) / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_parquet(data / "train-00000-of-00001.parquet", index=False)
+    return Path(folder)
+
+
+@pytest.fixture
+def wikipedia_dataset(tmp_path: Path) -> Path:
+    return write_wikipedia(tmp_path / "wikipedia")

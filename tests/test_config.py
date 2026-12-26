@@ -67,3 +67,14 @@ def test_wrong_types_and_ranges_are_rejected(override, key):
 
 def test_ints_are_accepted_for_float_options():
     assert RunConfig.from_dict({"name": "x", "data_files": ["a.csv"], "lemma_share": 1}).lemma_share == 1
+
+
+def test_every_shipped_config_is_valid():
+    from pathlib import Path
+
+    from m2vtrain.config import load_config
+
+    configs = sorted(Path(__file__).resolve().parents[1].glob("configs/**/*.json"))
+    assert len(configs) >= 5
+    for path in configs:
+        load_config(path)  # raises on unknown keys or invalid values

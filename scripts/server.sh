@@ -9,6 +9,8 @@
 #   start-compare          teacher comparison, one queue per GPU (GPU 0: gte, bge-m3, arctic; GPU 1: Qwen3-4B, Qwen3-0.6B)
 #   start-final [config]   final 5-fold run, teacher embeddings on both GPUs (default: configs/dual-gpu/final-5fold-qwen3-4b.json)
 #   start <config> [gpu]   any config, optionally pinned to GPU 0 or 1
+#   prepare-arctic         CPU only: download and count the data of the arctic-edu models, estimate times
+#   start-arctic           arctic-edu series: teacher embeddings on both GPUs, then GPU 0: 512 then 256, GPU 1: 1024
 #   status                 runs, GPU load, last queue lines
 #   log [lines]            end of the newest run log
 #   results [run ...]      comparison table of finished runs (Markdown)
@@ -25,6 +27,8 @@ mkdir -p runs
 COMPARE_GPU0=(configs/rtx5060ti-01-gte-reference.json configs/rtx5060ti-02-bge-m3.json configs/rtx5060ti-03-arctic-embed-l-v2.json)
 COMPARE_GPU1=(configs/rtx5060ti-05-qwen3-embedding-4b.json configs/rtx5060ti-04-qwen3-embedding-0.6b.json)
 FINAL_CONFIG=configs/dual-gpu/final-5fold-qwen3-4b.json
+ARCTIC_GPU0=(configs/arctic-edu/standard-512.json configs/arctic-edu/small-256.json)
+ARCTIC_GPU1=(configs/arctic-edu/max-1024.json)
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -80,6 +84,17 @@ case "$action" in
     preflight "${COMPARE_GPU0[@]}" "${COMPARE_GPU1[@]}"
     start_queue gpu0 0 "${COMPARE_GPU0[@]}"
     start_queue gpu1 1 "${COMPARE_GPU1[@]}"
+    ;;
+  prepare-arctic)
+    preflight "${ARCTIC_GPU0[@]}" "${ARCTIC_GPU1[@]}"
+    setsid nohup "$PY" -m m2vtrain prepare "${ARCTIC_GPU0[@]}" "${ARCTIC_GPU1[@]}" > runs/prepare-arctic.log 2>&1 < /dev/null &
+    echo "started prepare (PID $!), log: runs/prepare-arctic.log"
+    ;;
+  start-arctic)
+    preflight "${ARCTIC_GPU0[@]}" "${ARCTIC_GPU1[@]}"
+    setsid nohup ./scripts/run_parallel.sh --gpu0 "${ARCTIC_GPU0[*]}" --gpu1 "${ARCTIC_GPU1[*]}" > runs/queue-arctic.log 2>&1 < /dev/null &
+    echo $! > runs/queue-arctic.pid
+    echo "started arctic queue (PID $!), log: runs/queue-arctic.log"
     ;;
   start-final)
     config=${1:-$FINAL_CONFIG}

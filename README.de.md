@@ -145,6 +145,7 @@ Schlüssel und falsche Typen werden abgelehnt. Alle Optionen: [docs/de/konfigura
 | [Zwei GPUs und Fernsteuerung](docs/de/zwei-gpus.md) | paralleler Lehrervergleich, finaler Lauf auf beiden Karten, Steuerung per SSH |
 | [Konfiguration](docs/de/konfiguration.md) | alle Schlüssel und die fertigen Konfigurationen |
 | [Erfahrungen](docs/de/erfahrungen.md) | was in bisherigen Läufen geholfen hat, Fallstricke, offene Ideen |
+| [Experimente 08.11.2026](docs/de/experimente.md) | voller Lauf mit Qwen3-Embedding-4B und Kurzläufe: Dimensionen, Vokabular, int8, PCA, Vokabular-Quantisierung, CPU-Geschwindigkeit |
 
 ## Aufbau des Repositorys
 

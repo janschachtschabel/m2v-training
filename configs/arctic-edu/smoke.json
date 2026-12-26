@@ -1,0 +1,136 @@
+{
+  "name": "m2v-arctic-edu-smoke",
+  "synthetic": {
+    "enabled": true,
+    "datasets": [
+      "JanSchachtschabel/synthetic-german-educational-materials-50k",
+      "JanSchachtschabel/synthetic-german-educational-materials-school-180k",
+      "JanSchachtschabel/synthetic-german-educational-materials-university-100k",
+      "JanSchachtschabel/synthetic-german-educational-materials-vocational-50k",
+      "JanSchachtschabel/synthetic-german-educational-materials-adult-education-19k",
+      "JanSchachtschabel/synthetic-german-educational-materials-early-childhood-5k"
+    ],
+    "splits": [
+      "train",
+      "validation",
+      "test"
+    ],
+    "deduplicate": true,
+    "use_fulltext": true,
+    "fulltext_chunk_chars": 1200,
+    "use_questions": true,
+    "max_questions_per_doc": null,
+    "use_answers": true,
+    "use_search_queries": true,
+    "use_learning_objectives": true,
+    "use_entities": true,
+    "include_fictional_entities": false,
+    "max_entities_per_doc": 15,
+    "entity_min_docs": 2,
+    "max_entity_terms": 300000,
+    "use_metadata": true,
+    "metadata_pairs": true,
+    "max_documents": 3000
+  },
+  "wikipedia": {
+    "enabled": true,
+    "max_articles": 2000
+  },
+  "keyword_lists": {
+    "files": [
+      "data/keywords.txt"
+    ],
+    "min_count": 1,
+    "add_to_vocabulary": true,
+    "tokenlearn": true,
+    "lowercase_inputs": true,
+    "lemma_inputs": true,
+    "pairs": true,
+    "max_docs_per_keyword": 3
+  },
+  "cross_validation": {
+    "folds": 0
+  },
+  "test_fraction": 0.1,
+  "seed": 42,
+  "teacher": {
+    "model_name": "Snowflake/snowflake-arctic-embed-l-v2.0",
+    "pooling": "first",
+    "trust_remote_code": false,
+    "device": "cuda",
+    "devices": [
+      "cuda:0",
+      "cuda:1"
+    ],
+    "batch_size": 64,
+    "max_seq_length": 512,
+    "dtype": "float16",
+    "query_prefix": "query: ",
+    "document_prefix": "",
+    "cache_dtype": "float16"
+  },
+  "pca_dims": 512,
+  "sif_coefficient": 0.0001,
+  "input_mode": "mixed",
+  "lemma_share": 0.5,
+  "vocab": {
+    "min_word_count": 5,
+    "keyword_min_docs": 3,
+    "max_vocab_size": 300000,
+    "add_lemmas": true,
+    "add_lowercase_variants": true,
+    "include_keywords": true,
+    "include_entities": false
+  },
+  "tokenlearn": {
+    "enabled": true,
+    "max_texts": 40000,
+    "train": {
+      "device": "cuda",
+      "max_epochs": 2,
+      "early_stopping_patience": 5,
+      "learning_rate": 0.001
+    }
+  },
+  "pairs": {
+    "enabled": true,
+    "max_pairs": 40000,
+    "train": {
+      "device": "cuda",
+      "max_epochs": 2,
+      "early_stopping_patience": 5,
+      "learning_rate": 0.0001
+    }
+  },
+  "quantize_to": "int8",
+  "vocabulary_quantization": null,
+  "eval": {
+    "max_queries": 200,
+    "min_relevant_docs": 2,
+    "max_title_pairs": 5000,
+    "max_probe_train": 20000,
+    "min_examples_per_subject": 20,
+    "max_question_queries": 2000,
+    "max_search_queries": 2000,
+    "max_entity_queries": 1000,
+    "probe_fields": [
+      "education_sector",
+      "content_type",
+      "educational_context",
+      "target_group"
+    ],
+    "seed": 42
+  },
+  "eval_modes": [
+    "raw",
+    "lemma"
+  ],
+  "baseline_models": [
+    "minishlab/potion-multilingual-128M"
+  ],
+  "evaluate_teacher": true,
+  "license": "apache-2.0",
+  "card": {
+    "show_data_facts": true
+  }
+}

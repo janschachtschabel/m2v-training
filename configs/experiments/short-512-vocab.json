@@ -1,0 +1,96 @@
+{
+  "name": "short-512-vocab",
+  "synthetic": {
+    "enabled": true,
+    "dataset": "JanSchachtschabel/synthetic-german-educational-materials-50k",
+    "splits": [
+      "train",
+      "validation",
+      "test"
+    ],
+    "use_fulltext": true,
+    "fulltext_chunk_chars": 1200,
+    "use_questions": true,
+    "max_questions_per_doc": null,
+    "use_answers": true,
+    "use_metadata": true,
+    "max_documents": 8000
+  },
+  "keyword_lists": {
+    "files": [
+      "data/keywords.txt"
+    ],
+    "min_count": 1,
+    "max_keywords": null,
+    "add_to_vocabulary": true,
+    "tokenlearn": true,
+    "lowercase_inputs": true,
+    "lemma_inputs": true,
+    "pairs": true,
+    "max_docs_per_keyword": 3
+  },
+  "cross_validation": {
+    "folds": 0,
+    "final_model": true
+  },
+  "test_fraction": 0.25,
+  "seed": 42,
+  "teacher": {
+    "model_name": "Qwen/Qwen3-Embedding-4B",
+    "pooling": "last",
+    "trust_remote_code": false,
+    "device": "cuda",
+    "devices": [],
+    "batch_size": 16,
+    "max_seq_length": 512,
+    "dtype": "bfloat16"
+  },
+  "pca_dims": 512,
+  "sif_coefficient": 0.0001,
+  "input_mode": "mixed",
+  "lemma_share": 0.5,
+  "vocab": {
+    "max_vocab_size": 400000,
+    "min_word_count": 2,
+    "keyword_min_docs": 2,
+    "add_lemmas": true,
+    "add_lowercase_variants": true,
+    "include_keywords": true
+  },
+  "tokenlearn": {
+    "enabled": true,
+    "max_texts": 40000,
+    "train": {
+      "device": "cuda",
+      "max_epochs": 40,
+      "early_stopping_patience": 5,
+      "learning_rate": 0.001
+    }
+  },
+  "pairs": {
+    "enabled": true,
+    "max_pairs": 100000,
+    "train": {
+      "device": "cuda",
+      "max_epochs": 15,
+      "early_stopping_patience": 3,
+      "learning_rate": 0.0005
+    }
+  },
+  "quantize_to": "float16",
+  "eval": {
+    "max_queries": 1000,
+    "min_relevant_docs": 2,
+    "max_title_pairs": 5000,
+    "max_probe_train": 20000,
+    "min_examples_per_subject": 20,
+    "max_question_queries": 2000,
+    "seed": 42
+  },
+  "eval_modes": [
+    "raw",
+    "lemma"
+  ],
+  "baseline_models": [],
+  "license": "apache-2.0"
+}

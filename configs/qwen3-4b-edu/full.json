@@ -98,5 +98,8 @@
     "JanSchachtschabel/m2v-gte-256-edu-v2",
     "minishlab/potion-multilingual-128M"
   ],
-  "license": "apache-2.0"
+  "license": "apache-2.0",
+  "card": {
+    "show_data_facts": true
+  }
 }

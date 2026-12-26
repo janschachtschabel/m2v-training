@@ -1,4 +1,4 @@
-"""Command line: `python -m m2vtrain init-config|run|extract-keywords|compare|upload ...`."""
+"""Command line: `python -m m2vtrain init-config|prepare|embed|run|extract-keywords|compare|upload ...`."""
 
 from __future__ import annotations
 
@@ -165,6 +165,10 @@ def _write_card(args: argparse.Namespace) -> int:
     run_dir = Path(args.run_dir)
     try:
         config = load_config(run_dir / "config.json")
+        if args.show_data_facts:
+            import dataclasses
+
+            config = dataclasses.replace(config, card=dataclasses.replace(config.card, show_data_facts=True))
         results = json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))
         if args.model_dir:
             model_dir = Path(args.model_dir)
@@ -177,8 +181,124 @@ def _write_card(args: argparse.Namespace) -> int:
     if not (model_dir / "model.safetensors").is_file():
         print(f"No model.safetensors in {model_dir}", file=sys.stderr)
         return EXIT_FAILED
-    path = write_model_card(model_dir, config, results, results.get("facts", {}))
+    series = None
+    if args.series:
+        from m2vtrain.export import series_results
+
+        try:
+            siblings = [
+                (load_config(Path(other) / "config.json").name, json.loads((Path(other) / "eval.json").read_text(encoding="utf-8")))
+                for other in args.series
+            ]
+            series = series_results(results, siblings)
+        except (OSError, ValueError) as error:
+            print(f"Could not read the series runs: {error}", file=sys.stderr)
+            return EXIT_FAILED
+    path = write_model_card(model_dir, config, results, results.get("facts", {}), series)
     print(f"Wrote {path}")
+    return 0
+
+
+def _console_logging() -> None:
+    logging.basicConfig(level=logging.INFO, format=_LOG_FORMAT)
+    for name, level in _QUIET_LOGGERS.items():
+        logging.getLogger(name).setLevel(level)
+
+
+def _load_configs(paths: Sequence[str]) -> list[RunConfig] | None:
+    configs = []
+    for path in paths:
+        try:
+            configs.append(load_config(Path(path)))
+        except (OSError, ValueError) as error:
+            print(f"Invalid config {path}: {error}", file=sys.stderr)
+            return None
+    return configs
+
+
+def _prepare(args: argparse.Namespace) -> int:
+    import json
+
+    from m2vtrain.plan import Throughput, combined_teacher_work, estimate, prepare_run, report_markdown
+    from m2vtrain.targets import text_digests
+
+    configs = _load_configs(args.configs)
+    if configs is None:
+        return EXIT_FAILED
+    _console_logging()
+    speed = Throughput(
+        teacher_tokens_per_second=args.teacher_tokens_per_second,
+        tokenlearn_examples_per_second=args.tokenlearn_rate,
+        pairs_per_second=args.pairs_rate,
+        tokenlearn_epochs=args.tokenlearn_epochs,
+        pairs_epochs=args.pairs_epochs,
+    )
+    reports, digests = [], []
+    for config in configs:
+        report, inputs = prepare_run(config, tokenize=not args.no_tokenize, vocabulary=not args.no_vocabulary,
+                                     token_sample=args.token_sample)
+        gpus = args.gpus or max(len(config.teacher.devices), 1)
+        report["estimate_hours"] = estimate(report, config, speed, gpus)
+        reports.append(report)
+        texts = list(dict.fromkeys(inputs.pool.teacher_texts)) if inputs.pool is not None else []
+        digests.append(text_digests(texts))
+        del inputs
+    combined = combined_teacher_work(configs, digests)
+    output = Path(args.output) if args.output else Path("runs") / f"prepare-{datetime.now():%Y%m%d-%H%M%S}.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"runs": reports, "combined_teacher_work": combined, "assumed_throughput": dataclasses_asdict(speed)}
+    output.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(report_markdown(reports))
+    for name, work in combined.items():
+        print(f"Teacher setup {name}: {work['distinct_texts']:,} distinct texts for {', '.join(work['runs'])}, "
+              f"{work['to_encode']:,} not cached yet")
+    print(f"Report: {output}")
+    return 0
+
+
+def dataclasses_asdict(value) -> dict:
+    import dataclasses
+
+    return dataclasses.asdict(value)
+
+
+def _embed(args: argparse.Namespace) -> int:
+    from m2vtrain.plan import embed_runs
+
+    configs = _load_configs(args.configs)
+    if configs is None:
+        return EXIT_FAILED
+    run_dir = Path(configs[0].runs_dir) / f"{datetime.now():%Y%m%d-%H%M%S}-embed"
+    handler = _setup_logging(run_dir)
+    try:
+        summary = embed_runs(configs)
+    except KeyboardInterrupt:
+        return EXIT_CANCELLED
+    except Exception:
+        logging.getLogger(__name__).exception("Embedding failed")
+        return EXIT_FAILED
+    finally:
+        logging.getLogger().removeHandler(handler)
+        handler.close()
+    for name, item in summary.items():
+        print(f"{name}: {item['texts']:,} texts for {', '.join(item['runs'])} in {item['seconds']:.0f} s")
+    return 0
+
+
+def _export_embeddings(args: argparse.Namespace) -> int:
+    from m2vtrain.archive import export_embeddings
+
+    configs = _load_configs(args.configs)
+    if configs is None:
+        return EXIT_FAILED
+    _console_logging()
+    try:
+        manifest = export_embeddings(configs, Path(args.output), shard_rows=args.shard_rows)
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"{manifest['rows']:,} texts with {manifest['dim']}-dim {manifest['dtype']} embeddings in {args.output} "
+          f"({manifest['missing_from_store']:,} not in the store)")
     return 0
 
 
@@ -268,6 +388,37 @@ def build_parser() -> argparse.ArgumentParser:
     extract.add_argument("--force", action="store_true", help="overwrite an existing file")
     extract.set_defaults(handler=_extract_keywords)
 
+    prepare = commands.add_parser(
+        "prepare",
+        help="load and count the data of runs (no GPU, no training): texts, pairs, tokens, model size, time estimate",
+    )
+    prepare.add_argument("configs", nargs="+")
+    prepare.add_argument("--output", help="JSON report (default: runs/prepare-<timestamp>.json)")
+    prepare.add_argument("--no-tokenize", action="store_true", help="skip counting teacher tokens (no tokenizer download)")
+    prepare.add_argument("--no-vocabulary", action="store_true", help="skip building the vocabulary (faster)")
+    prepare.add_argument("--token-sample", type=int, default=100_000, help="texts sampled for the token count")
+    prepare.add_argument("--gpus", type=int, default=0, help="GPUs for the teacher (default: teacher.devices)")
+    prepare.add_argument("--teacher-tokens-per-second", type=float, default=35_000.0, help="per GPU (estimate for arctic-embed-l)")
+    prepare.add_argument("--tokenlearn-rate", type=float, default=4_350.0, help="examples per second at 256 dims (measured)")
+    prepare.add_argument("--pairs-rate", type=float, default=2_220.0, help="pairs per second at 256 dims (measured)")
+    prepare.add_argument("--tokenlearn-epochs", type=float, default=18.0, help="expected epochs (early stopping)")
+    prepare.add_argument("--pairs-epochs", type=float, default=15.0, help="expected epochs (early stopping)")
+    prepare.set_defaults(handler=_prepare)
+
+    embed = commands.add_parser(
+        "embed", help="compute the teacher embeddings of one or more runs in one pass (fills the cache, then train)"
+    )
+    embed.add_argument("configs", nargs="+")
+    embed.set_defaults(handler=_embed)
+
+    export = commands.add_parser(
+        "export-embeddings", help="write the cached teacher embeddings of runs as parquet (text, kind, document id, vector)"
+    )
+    export.add_argument("configs", nargs="+")
+    export.add_argument("--output", required=True, help="folder for the parquet shards and manifest.json")
+    export.add_argument("--shard-rows", type=int, default=500_000)
+    export.set_defaults(handler=_export_embeddings)
+
     compare = commands.add_parser("compare", help="print a Markdown table comparing finished runs")
     compare.add_argument("runs", nargs="*", help="run folders (default: all folders in runs/)")
     compare.add_argument("--mode", choices=["raw", "lemma"], default="raw", help="evaluation input mode")
@@ -277,6 +428,10 @@ def build_parser() -> argparse.ArgumentParser:
     card = commands.add_parser("write-card", help="rewrite the model card of a finished run with the current code")
     card.add_argument("run_dir", help="run folder with config.json and eval.json")
     card.add_argument("--model-dir", help="default: the model folder recorded in the run's status.json")
+    card.add_argument("--series", nargs="+", help="run folders of the other models of the same series (same test split)")
+    card.add_argument(
+        "--show-data-facts", action="store_true", help="show document, text and pair counts (only for public data)"
+    )
     card.set_defaults(handler=_write_card)
 
     status = commands.add_parser("status", help="show state and current stage of the latest runs")

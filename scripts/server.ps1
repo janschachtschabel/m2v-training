@@ -8,6 +8,8 @@
 #   start-compare          teacher comparison, one queue per GPU (GPU 0: gte, bge-m3, arctic; GPU 1: Qwen3-4B, Qwen3-0.6B)
 #   start-final [config]   final 5-fold run, teacher embeddings on both GPUs (default: configs\dual-gpu\final-5fold-qwen3-4b.json)
 #   start <config> [gpu]   any config, optionally pinned to GPU 0 or 1
+#   prepare-arctic         CPU only: download and count the data of the arctic-edu models, estimate times
+#   start-arctic           arctic-edu series: teacher embeddings on both GPUs, then GPU 0: 512 then 256, GPU 1: 1024
 #   status                 runs, GPU load, last queue lines
 #   log [lines]            end of the newest run log
 #   results [run ...]      comparison table of finished runs (Markdown)
@@ -26,6 +28,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $root "runs") | Out-Null
 $compareGpu0 = @("configs\rtx5060ti-01-gte-reference.json", "configs\rtx5060ti-02-bge-m3.json", "configs\rtx5060ti-03-arctic-embed-l-v2.json")
 $compareGpu1 = @("configs\rtx5060ti-05-qwen3-embedding-4b.json", "configs\rtx5060ti-04-qwen3-embedding-0.6b.json")
 $finalConfig = "configs\dual-gpu\final-5fold-qwen3-4b.json"
+$arcticGpu0 = @("configs\arctic-edu\standard-512.json", "configs\arctic-edu\small-256.json")
+$arcticGpu1 = @("configs\arctic-edu\max-1024.json")
 
 function Fail([string]$message) { Write-Host "error: $message"; exit 1 }
 
@@ -99,6 +103,15 @@ switch ($action) {
         Test-Preflight @($rest[0])
         Start-Queue ([IO.Path]::GetFileNameWithoutExtension($rest[0])) $gpu @($rest[0])
     }
+    "prepare-arctic" {
+        Test-Preflight ($arcticGpu0 + $arcticGpu1)
+        Start-Detached "prepare-arctic" "" "`"$python`" -m m2vtrain prepare $(($arcticGpu0 + $arcticGpu1) -join ' ')"
+    }
+    "start-arctic" {
+        Test-Preflight ($arcticGpu0 + $arcticGpu1)
+        $parallel = Join-Path $root "scripts\run_parallel.ps1"
+        Start-Detached "queue-arctic" "" "powershell -NoProfile -ExecutionPolicy Bypass -File `"$parallel`" -Gpu0 $($arcticGpu0 -join ',') -Gpu1 $($arcticGpu1 -join ',')"
+    }
     "status" {
         & $python -m m2vtrain status
         Write-Host ""
@@ -129,7 +142,7 @@ switch ($action) {
         Write-Host "UI on localhost:8501; from the other computer: ssh -N -L 8501:localhost:8501 <user>@<gpu-pc>"
     }
     default {
-        Get-Content $PSCommandPath -TotalCount 19 | Select-Object -Skip 1
+        Get-Content $PSCommandPath -TotalCount 21 | Select-Object -Skip 1
         exit 2
     }
 }

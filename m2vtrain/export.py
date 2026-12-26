@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from m2vtrain.config import RunConfig
-from m2vtrain.sources import SYNTHETIC_DATASET
+from m2vtrain.sources import SYNTHETIC_DATASET, WIKIPEDIA_DATASET
 
 MODEL_ID_PLACEHOLDER = "<user>/<model>"
 _HUB_NAME = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+")
@@ -20,8 +20,20 @@ CARD_METRICS = (
     "title_mrr@10",
     "title_recall@10",
     "question_mrr@10",
+    "search_mrr@10",
+    "entity_ndcg@10",
     "subject_macro_f1",
 )
+# Public synthetic datasets of the same family (same schema, CC BY 4.0) with the titles their cards use.
+SYNTHETIC_FAMILY = "JanSchachtschabel/synthetic-german-educational-materials-"
+SYNTHETIC_TITLES = {
+    SYNTHETIC_DATASET: "Synthetic German Educational Materials (50k)",
+    SYNTHETIC_FAMILY + "school-180k": "Synthetic German Educational Materials: School (180k)",
+    SYNTHETIC_FAMILY + "university-100k": "Synthetic German Educational Materials: Higher Education (100k)",
+    SYNTHETIC_FAMILY + "vocational-50k": "Synthetic German Educational Materials: Vocational (50k)",
+    SYNTHETIC_FAMILY + "adult-education-19k": "Synthetic German Educational Materials: Adult Education (19k)",
+    SYNTHETIC_FAMILY + "early-childhood-5k": "Synthetic German Educational Materials: Early Childhood (5k)",
+}
 PRIVATE_FILE = "<local file>"
 
 
@@ -44,6 +56,8 @@ def public_config(config: RunConfig) -> dict:
     raw["keyword_lists"]["files"] = [PRIVATE_FILE for _ in config.keyword_lists.files]
     if not _is_hub_name(config.synthetic.dataset):
         raw["synthetic"]["dataset"] = _public_name(config.synthetic.dataset)
+    raw["synthetic"]["datasets"] = [_public_name(name) for name in config.synthetic.datasets]
+    raw["wikipedia"]["dataset"] = _public_name(config.wikipedia.dataset)
     raw["baseline_models"] = [_public_name(name) for name in config.baseline_models]
     raw["teacher"]["model_name"] = _public_name(config.teacher.model_name)
     if config.data.stoplist_path is not None:
@@ -74,16 +88,24 @@ def data_description(config: RunConfig) -> str:
         return config.card.data_description
     parts = []
     if config.synthetic.enabled:
-        name = config.synthetic.dataset
-        if name == SYNTHETIC_DATASET:
+        public = [name for name in config.synthetic.dataset_names if _is_public_synthetic(name)]
+        others = [name for name in config.synthetic.dataset_names if not _is_public_synthetic(name)]
+        if public:
+            links = ", ".join(f"[{name}](https://huggingface.co/datasets/{name})" for name in public)
+            noun = "dataset" if len(public) == 1 else "datasets"
+            parts.append(f"the synthetic {noun} {links} (CC BY 4.0; LLM-written German education texts)")
+        for name in others:
+            parts.append(f"the synthetic dataset `{_public_name(name)}`")
+    if config.wikipedia.enabled:
+        if config.wikipedia.dataset == WIKIPEDIA_DATASET:
             parts.append(
-                f"the synthetic dataset [{name}](https://huggingface.co/datasets/{name}) "
-                "(CC BY 4.0; LLM-written German education texts)"
+                f"lead sections of German Wikipedia articles from [{WIKIPEDIA_DATASET}]"
+                f"(https://huggingface.co/datasets/{WIKIPEDIA_DATASET}) (CC BY-SA 4.0)"
             )
         else:
-            parts.append(f"the synthetic dataset `{_public_name(name)}`")
+            parts.append("lead sections of German Wikipedia articles (CC BY-SA 4.0)")
     if config.keyword_lists.files:
-        parts.append("a list of German education keywords (terms only, no documents)")
+        parts.append("a keyword list (single terms, no texts from its source)")
     if config.data_files:
         parts.append("further German educational texts")
     if not parts:
@@ -100,6 +122,204 @@ SYNTHETIC_SOURCE_ATTRIBUTIONS = (
     "ESCO classification (Quelle: ESCO, Europäische Kommission; reuse under Commission Decision 2011/833/EU)",
     "Volkshochschul-Statistik, DIE: Echarti, Huntemann, Lux, Reichart (2022), DOI 10.3278/70681 (CC BY 4.0)",
 )
+# Further sources named by the sector datasets' cards.
+SECTOR_SOURCE_ATTRIBUTIONS = (
+    "Regensburger Verbundklassifikation (RVK) (CC0 1.0)",
+    "DigComp 3.0, European Commission, Joint Research Centre (CC BY 4.0)",
+    "Topics abstracted from WirLernenOnline (topics only, no contents)",
+)
+
+
+def _is_public_synthetic(name: str) -> bool:
+    return name == SYNTHETIC_DATASET or (name.startswith(SYNTHETIC_FAMILY) and _is_hub_name(name))
+
+
+FACT_LABELS = {
+    "synthetic_documents": "synthetic dataset records",
+    "export_documents": "export documents",
+    "keyword_list_terms": "keyword-list terms",
+    "train_documents": "training documents",
+    "test_documents": "held-out test documents",
+    "documents": "documents",
+    "folds": "folds",
+    "added_vocabulary": "added vocabulary entries",
+    "tokens": "tokens in the final vocabulary",
+    "tokenlearn_texts": "tokenlearn examples",
+    "pairs": "training pairs",
+}
+
+
+def _count(value: int | None, fallback: str = "all") -> str:
+    return fallback if value is None else f"{value:,}"
+
+
+def _join(items: Sequence[str]) -> str:
+    """'a', 'a and b', 'a, b and c'."""
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def training_data_section(config: RunConfig) -> str:
+    """The card's "Training data" section: which parts of the data went into which training step."""
+    synthetic, keywords, vocab = config.synthetic, config.keyword_lists, config.vocab
+    use_tokenlearn, use_pairs = config.tokenlearn.enabled, config.pairs.enabled
+    dash = "–"
+    rows = [
+        (
+            "Titles and descriptions",
+            "words",
+            'one text per document: "title. description. keywords"' if use_tokenlearn else dash,
+            "title -> description" if use_pairs else dash,
+        ),
+        (
+            "Keywords of the documents",
+            f"keywords used by at least {vocab.keyword_min_docs} documents" if vocab.include_keywords else dash,
+            "inside the document text" if use_tokenlearn else dash,
+            "keyword -> its document (title and description, without keywords)" if use_pairs else dash,
+        ),
+    ]
+    if synthetic.enabled and synthetic.use_fulltext:
+        rows.append((
+            "Full texts",
+            "words",
+            f"Markdown removed, split into chunks of up to {synthetic.fulltext_chunk_chars:,} characters"
+            if use_tokenlearn else dash,
+            "searched for keyword-list terms" if use_pairs and keywords.files and keywords.pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_metadata:
+        rows.append((
+            "Metadata labels",
+            "words",
+            "one text per document from its metadata classifications (subject, topic, education sector, target "
+            "group, level, content type, educational context and the sector-specific fields)"
+            if use_tokenlearn else dash,
+            "metadata text -> its document" if use_pairs and synthetic.metadata_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_questions:
+        limit = synthetic.max_questions_per_doc
+        rows.append((
+            f"Questions ({'all' if limit is None else f'up to {limit}'} per document)",
+            dash,
+            "one text per question" if use_tokenlearn else dash,
+            "question -> its document (title and description)" if use_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_answers:
+        rows.append((
+            "Answers",
+            dash,
+            "one text per answer" if use_tokenlearn else dash,
+            "question -> its answer" if use_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_search_queries:
+        rows.append((
+            "Search queries",
+            "words",
+            "one text per query" if use_tokenlearn else dash,
+            "query -> its document (title and description)" if use_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_learning_objectives:
+        rows.append((
+            "Learning objectives",
+            "words",
+            "one text per objective" if use_tokenlearn else dash,
+            "objective -> its document (title and description)" if use_pairs else dash,
+        ))
+    if synthetic.enabled and synthetic.use_entities:
+        limit = synthetic.max_entities_per_doc
+        rows.append((
+            "Named entities and key terms"
+            + ("" if synthetic.include_fictional_entities else ", without fictional ones")
+            + (f" (up to {limit} per document)" if limit is not None else ""),
+            f"names used by at least {vocab.keyword_min_docs} documents" if vocab.include_entities and vocab.include_keywords else dash,
+            f"names used by at least {synthetic.entity_min_docs} documents, with their spellings in the texts"
+            if use_tokenlearn else dash,
+            "name -> its document (title and description)" if use_pairs else dash,
+        ))
+    if keywords.files:
+        spellings = ["as written"] + (["lowercase"] if keywords.lowercase_inputs else []) + (
+            ["as noun base forms"] if keywords.lemma_inputs else []
+        )
+        rows.append((
+            "Keyword list",
+            "every term" if keywords.add_to_vocabulary else dash,
+            f"every term, {', '.join(spellings)}" if use_tokenlearn and keywords.tokenlearn else dash,
+            f"term -> up to {keywords.max_docs_per_keyword} documents that mention it"
+            if use_pairs and keywords.pairs else dash,
+        ))
+    wikipedia = config.wikipedia
+    if wikipedia.enabled:
+        part = "lead section" if wikipedia.field == "excerpt" else f"article text in chunks of up to {wikipedia.chunk_chars:,} characters"
+        articles = "all" if wikipedia.max_articles is None else _count(wikipedia.max_articles)
+        rows.append((
+            f"German Wikipedia ({articles} articles)",
+            "words" if wikipedia.add_to_vocabulary else dash,
+            f"one text per {part}" if use_tokenlearn and wikipedia.tokenlearn else dash,
+            "title -> its text" if use_pairs and wikipedia.pairs else dash,
+        ))
+    table = "\n".join(
+        ["| Data | Vocabulary | Tokenlearn (teacher embeddings as targets) | Pair fine-tuning |", "|---|---|---|---|"]
+        + [f"| {' | '.join(row)} |" for row in rows]
+    )
+
+    forms = ["base forms" if vocab.add_lemmas else "", "lowercase variants" if vocab.add_lowercase_variants else ""]
+    notes = [
+        f"- **Split:** {config.test_fraction:.0%} of the documents were held out for the evaluation; their texts "
+        "were used in no training step. Records of one topic and near-duplicate titles or descriptions are always "
+        "on the same side."
+        if not config.cross_validation.folds else
+        f"- **Split:** {config.cross_validation.folds}-fold cross-validation; records of one topic and near-duplicates "
+        "always share a fold.",
+        f"- **Vocabulary:** words that occur at least {vocab.min_word_count} times"
+        + (f", plus their {' and '.join(form for form in forms if form)}" if any(forms) else "")
+        + f"; at most {_count(vocab.max_vocab_size)} entries are added to the teacher's tokenizer.",
+    ]
+    if use_tokenlearn:
+        extras = (
+            (["the keyword-list terms"] if keywords.files and keywords.tokenlearn else [])
+            + (["the entity names"] if synthetic.enabled and synthetic.use_entities else [])
+            + (["the Wikipedia texts"] if wikipedia.enabled and wikipedia.tokenlearn else [])
+        )
+        notes.append(
+            f"- **Tokenlearn:** {_count(config.tokenlearn.max_texts)} document texts (randomly sampled from the "
+            "texts above)" + (f" plus {_join(extras)}" if extras else "")
+            + ". The targets are the teacher's embeddings of the original texts; " + (
+                f"{config.lemma_share:.0%} of the inputs were reduced to noun base forms, so the model works on "
+                "both spellings." if config.input_mode == "mixed" else f"inputs: {_input_mode_note(config)}."
+            )
+        )
+    if use_pairs:
+        notes.append(
+            f"- **Pair fine-tuning:** {_count(config.pairs.max_pairs)} pairs, randomly sampled from all pairs above, "
+            "contrastive with in-batch negatives."
+        )
+    if synthetic.enabled and all(_is_public_synthetic(name) for name in synthetic.dataset_names):
+        unused = (
+            ([] if synthetic.use_metadata else ["the metadata classifications"])
+            + ([] if synthetic.use_fulltext else ["the full texts"])
+            + ([] if synthetic.use_questions else ["the questions"])
+            + ([] if synthetic.use_answers else ["the answers"])
+            + ([] if synthetic.use_search_queries else ["the search queries"])
+            + ([] if synthetic.use_learning_objectives else ["the learning objectives"])
+            + (["the entities"] if not synthetic.use_entities else [] if synthetic.include_fictional_entities else ["fictional entities"])
+            + [
+                "the URIs of the classifications (the topic URI only groups the split)",
+                "working time",
+                "the special-needs and plain-language flags",
+                "the question types",
+                "operators and levels of the learning objectives",
+                "entity types and positions",
+                "the other DigComp fields and RVK notations",
+                "the generator, earlier-version and correction fields",
+            ]
+        )
+        notes.append(f"- **Not used:** {_join(unused)}.")
+    return "## Training data\n\nHow each part of the data was used:\n\n" + table + "\n\n" + "\n".join(notes) + "\n"
+
+
+def _fact_lines(facts: Mapping[str, object]) -> str:
+    return "\n".join(
+        f"- {FACT_LABELS.get(key, key)}: {f'{value:,}' if isinstance(value, int) else value}" for key, value in facts.items()
+    )
 
 
 def _synthetic_fields(config: RunConfig) -> list[str]:
@@ -111,21 +331,52 @@ def _synthetic_fields(config: RunConfig) -> list[str]:
         fields.append("questions")
     if synthetic.use_answers:
         fields.append("answers")
+    if synthetic.use_search_queries:
+        fields.append("search queries")
+    if synthetic.use_learning_objectives:
+        fields.append("learning objectives")
+    if synthetic.use_entities:
+        fields.append("named entities and key terms")
     if synthetic.use_metadata:
         fields.append("metadata labels (subject, topic, target group, level, content type, educational context)")
     return fields
 
 
-def attribution_section(config: RunConfig) -> str:
-    """The card's "Training data and attribution" section for the public synthetic dataset (CC BY 4.0), else ''."""
-    if not config.synthetic.enabled or config.synthetic.dataset != SYNTHETIC_DATASET:
+def _wikipedia_attribution(config: RunConfig) -> str:
+    if not config.wikipedia.enabled:
         return ""
-    name = SYNTHETIC_DATASET
-    owner = name.split("/")[0]
-    sources = "\n".join(f"- {source}" for source in SYNTHETIC_SOURCE_ATTRIBUTIONS)
+    source = (
+        f"[{WIKIPEDIA_DATASET}](https://huggingface.co/datasets/{WIKIPEDIA_DATASET})"
+        if config.wikipedia.dataset == WIKIPEDIA_DATASET
+        else "a copy of German Wikipedia"
+    )
+    return f"""
+Further training texts: lead sections of articles of the German Wikipedia (https://de.wikipedia.org; authors
+listed in each article's version history), taken from {source}, licensed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Changes: a sample of the leads was shortened,
+split into chunks, partly reduced to noun base forms and embedded with the teacher model; titles were paired with
+their leads. The model holds token vectors learned from this data, not the texts themselves.
+"""
+
+
+def attribution_section(config: RunConfig) -> str:
+    """The card's "Training data and attribution" section for the public synthetic datasets (CC BY 4.0) and
+    Wikipedia (CC BY-SA 4.0), else ''."""
+    public = [name for name in config.synthetic.dataset_names if _is_public_synthetic(name)] if config.synthetic.enabled else []
+    wikipedia = _wikipedia_attribution(config)
+    if not public:
+        return f"## Training data and attribution\n{wikipedia}" if wikipedia else ""
+    owner = public[0].split("/")[0]
+    titles = ", ".join(
+        f"[{SYNTHETIC_TITLES.get(name, name.split('/')[1])}](https://huggingface.co/datasets/{name})" for name in public
+    )
+    attributions = SYNTHETIC_SOURCE_ATTRIBUTIONS
+    if any(name != SYNTHETIC_DATASET for name in public):
+        attributions += SECTOR_SOURCE_ATTRIBUTIONS
+    sources = "\n".join(f"- {source}" for source in attributions)
     return f"""## Training data and attribution
 
-This model was trained on [Synthetic German Educational Materials (50k)](https://huggingface.co/datasets/{name})
+This model was trained on {titles}
 by [{owner}](https://huggingface.co/{owner}), licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Used fields: {", ".join(_synthetic_fields(config))}.
 
@@ -133,16 +384,19 @@ Changes: the texts were cleaned of Markdown, split into chunks, partly reduced t
 the teacher model; words and keywords of the texts were added to the vocabulary. The model holds token vectors
 learned from this data, not the texts themselves.
 
-The dataset's metadata and topics come from these sources, whose attribution is passed on here:
+The datasets' metadata and topics come from these sources, whose attribution is passed on here:
 
 {sources}
-"""
+{wikipedia}"""
 
 
 def _front_matter(config: RunConfig) -> str:
     from huggingface_hub import ModelCardData
 
-    datasets = [config.synthetic.dataset] if config.synthetic.enabled and _is_hub_name(config.synthetic.dataset) else None
+    datasets = [name for name in config.synthetic.dataset_names if _is_hub_name(name)] if config.synthetic.enabled else []
+    if config.wikipedia.enabled and _is_hub_name(config.wikipedia.dataset):
+        datasets.append(config.wikipedia.dataset)
+    datasets = datasets or None
     data = ModelCardData(
         library_name="model2vec",
         license=config.license,
@@ -161,14 +415,21 @@ def _format(value, std=None) -> str:
     return "–" if value is None else str(value)
 
 
-def metrics_table(results: Mapping) -> str:
+def metrics_table(results: Mapping, series: Mapping[str, Mapping] | None = None) -> str:
     """One row per (encoder, input mode); columns are the CARD_METRICS the results have. Cross-validated results
-    show mean ± standard deviation over the folds."""
+    show mean ± standard deviation over the folds. `series` adds the models of the same series (name -> their
+    `model` results by input mode) right after this model."""
     std = results.get("cv", {}).get("std", {})
     rows = [("this model", mode, metrics, std.get("model", {}).get(mode, {})) for mode, metrics in results.get("model", {}).items()]
+    for name, by_mode in (series or {}).items():
+        rows += [(name, mode, metrics, {}) for mode, metrics in by_mode.items()]
     for name, by_mode in results.get("baselines", {}).items():
         rows += [(name, mode, metrics, std.get("baselines", {}).get(name, {}).get(mode, {})) for mode, metrics in by_mode.items()]
-    present = [metric for metric in CARD_METRICS if any(metric in metrics for _, _, metrics, _ in rows)] or list(CARD_METRICS)
+    probes = sorted(
+        {metric for _, _, metrics, _ in rows for metric in metrics if metric.endswith("_macro_f1")} - set(CARD_METRICS)
+    )
+    present = [metric for metric in (*CARD_METRICS, *probes) if any(metric in metrics for _, _, metrics, _ in rows)]
+    present = present or list(CARD_METRICS)
     header = "| Model | Input | " + " | ".join(present) + " |"
     separator = "|---|---|" + "---|" * len(present)
     body = [
@@ -198,16 +459,74 @@ def _input_mode_note(config: RunConfig) -> str:
     return {"raw": "raw text", "lemma": "noun base forms"}[config.input_mode]
 
 
-def write_model_card(model_dir: Path, config: RunConfig, results: Mapping, facts: Mapping[str, object]) -> Path:
+def series_results(results: Mapping, siblings: Sequence[tuple[str, Mapping]]) -> dict[str, Mapping]:
+    """The `model` results of sibling runs (name, eval results) evaluated on the same test split as `results`.
+
+    :raises ValueError: if a sibling was evaluated on another test split (its numbers would not be comparable).
+    """
+    fingerprint = results.get("test_split", {}).get("fingerprint")
+    series = {}
+    for name, other in siblings:
+        if other.get("test_split", {}).get("fingerprint") != fingerprint:
+            raise ValueError(f"{name} was evaluated on another test split; its results are not comparable.")
+        series[name] = other.get("model", {})
+    return series
+
+
+def _credits(config: RunConfig) -> str:
+    """Credits for the software, the teacher and the comparison models."""
+    teacher = _public_name(config.teacher.model_name)
+    lines = [
+        "- [Model2Vec](https://github.com/MinishLab/model2vec) by MinishLab (MIT): distillation, tokenlearn and "
+        "contrastive training of static embeddings",
+        f"- Teacher: [{teacher}](https://huggingface.co/{teacher})" if _is_hub_name(teacher) else f"- Teacher: `{teacher}`",
+        "- [simplemma](https://github.com/adbar/simplemma) (MIT): German base forms for the noun/base-form input",
+        "- [Sentence Transformers](https://www.sbert.net) (Apache 2.0): teacher and transformer baselines",
+    ]
+    baselines = [_public_name(name) for name in config.baseline_models]
+    if baselines:
+        linked = ", ".join(f"[{name}](https://huggingface.co/{name})" if _is_hub_name(name) else f"`{name}`" for name in baselines)
+        lines.append(f"- Comparison models: {linked}")
+    return "## Credits\n\n" + "\n".join(lines) + "\n"
+
+
+def _settings_section(config: RunConfig) -> str:
+    """All training settings (the public run config) as a collapsible JSON block."""
+    settings = json.dumps(public_config(config), indent=2, ensure_ascii=False)
+    return f"""## Full training settings
+
+The complete run configuration (also in `training_config.json`); reproduce with `python -m m2vtrain run <config>`
+from [m2v-training](https://github.com/janschachtschabel/m2v-training).
+
+<details>
+<summary>training_config.json</summary>
+
+```json
+{settings}
+```
+
+</details>
+"""
+
+
+def write_model_card(
+    model_dir: Path,
+    config: RunConfig,
+    results: Mapping,
+    facts: Mapping[str, object],
+    series: Mapping[str, Mapping] | None = None,
+) -> Path:
     """Write README.md (replacing model2vec's generic card) plus the run config and the raw evaluation results.
 
-    `facts` are run statistics shown under "Training", e.g. document and vocabulary counts.
+    `facts` are run statistics shown under "Training", e.g. document and vocabulary counts. `series` (name ->
+    `model` results by input mode, see `series_results`) adds the other models of the same series to the
+    evaluation table.
     """
     model_dir = Path(model_dir)
     results = public_results(results, config.card.show_data_facts)
     teacher = _public_name(config.teacher.model_name)
     facts = facts if config.card.show_data_facts else {}
-    fact_lines = "\n".join(f"- {key}: {value}" for key, value in facts.items())
+    fact_lines = _fact_lines(facts)
     cv = results.get("cv")
     if cv:
         evaluation_note = (
@@ -237,6 +556,7 @@ embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
 
 {_vocabulary_note(config)}
 
+{training_data_section(config)}
 ## Training
 
 - Teacher: `{teacher}`
@@ -249,16 +569,22 @@ embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
 
 {evaluation_note} "raw" feeds texts unchanged, "lemma" reduces queries and documents to noun base forms first.
 
-{metrics_table(results)}
+{metrics_table(results, series)}
 
 - keyword_*: each keyword is a query, relevant are the documents tagged with it (documents without keywords)
 - title_*: find a document's description from its title
 - question_*: find a document from a question about it (where the data has questions)
-- subject_macro_f1: logistic-regression probe on the embeddings, single-subject documents
+- search_*: find a document from one of its short search queries (where the data has them)
+- entity_*: each named entity or key term is a query, relevant are the documents that name it
+- subject_macro_f1: logistic-regression probe on the embeddings, single-subject documents; other *_macro_f1:
+  the same probe for further metadata classifications (e.g. content type, education sector)
 """
+    if series:
+        card += "\nRows named after other models (" + ", ".join(f"`{name}`" for name in series) + ") are the other models of the same series, evaluated on the same test split.\n"
     attribution = attribution_section(config)
     if attribution:
         card += "\n" + attribution
+    card += "\n" + _settings_section(config) + "\n" + _credits(config)
     path = model_dir / "README.md"
     path.write_text(card, encoding="utf-8")
     (model_dir / "training_config.json").write_text(

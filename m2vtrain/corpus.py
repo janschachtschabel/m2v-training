@@ -39,11 +39,16 @@ def _list(row, column: str) -> list:
 
 
 def document_texts(
-    row, chunk_chars: int | None = None, questions: bool = True, metadata: bool = False
+    row,
+    chunk_chars: int | None = None,
+    questions: bool = True,
+    metadata: bool = False,
+    search_queries: bool = False,
+    objectives: bool = True,
 ) -> list[str]:
-    """All tokenlearn texts of one document: 'title. description. keywords' first, then full-text chunks
-    (if `chunk_chars` is set), structured metadata (if `metadata`), questions (if `questions`) and answers,
-    where the document has them."""
+    """All tokenlearn texts of one document: 'title. description. keywords' first, then structured metadata
+    (if `metadata`), full-text chunks (if `chunk_chars` is set), questions (if `questions`), answers, search
+    queries (if `search_queries`) and learning objectives (if `objectives`), where the document has them."""
     from m2vtrain.sources import chunk_text  # local import: sources imports this module's neighbours
 
     texts = [document_text(row, with_keywords=True)]
@@ -55,6 +60,10 @@ def document_texts(
     if fulltext and chunk_chars:
         texts += chunk_text(fulltext, chunk_chars)
     texts += [text for text in (_list(row, "questions") if questions else []) + _list(row, "answers") if text]
+    if search_queries:
+        texts += [text for text in _list(row, "search_queries") if text]
+    if objectives:
+        texts += [text for text in _list(row, "objectives") if text]
     return texts
 
 
@@ -102,6 +111,62 @@ def keyword_variants(term: str, lowercase: bool, lemma: bool) -> list[str]:
     return list(dict.fromkeys(variant for variant in variants if variant))
 
 
+@dataclass(frozen=True)
+class EntityTerm:
+    """A named entity or key term used by `documents` records; `forms` are its other spellings in the texts."""
+
+    name: str
+    document: object
+    documents: int
+    forms: tuple[str, ...] = ()
+
+
+def entity_terms(df: pd.DataFrame, min_docs: int = 1, max_terms: int | None = None) -> list[EntityTerm]:
+    """Entity names of `df` used by at least `min_docs` records (case-insensitive), the most frequent first.
+
+    Each term keeps the most frequent spelling, the row label of the first record that names it (so a
+    cross-validation fold uses only terms of its training records) and the surface forms seen in the texts.
+    """
+    counts: dict[str, int] = {}
+    spellings: dict[str, dict[str, int]] = {}
+    first: dict[str, object] = {}
+    forms: dict[str, dict[str, None]] = {}
+    has_forms = "entity_forms" in df
+    for label, names, entity_forms in zip(df.index, df["entities"], df["entity_forms"] if has_forms else [()] * len(df)):
+        for name in names if names is not None else ():
+            key = name.lower()
+            counts[key] = counts.get(key, 0) + 1
+            spelling = spellings.setdefault(key, {})
+            spelling[name] = spelling.get(name, 0) + 1
+            first.setdefault(key, label)
+        for name, surface in entity_forms if entity_forms is not None else ():
+            forms.setdefault(name.lower(), {})[surface] = None
+    keys = sorted((key for key, count in counts.items() if count >= min_docs), key=lambda key: (-counts[key], key))
+    if max_terms is not None:
+        keys = keys[:max_terms]
+    terms = []
+    for key in keys:
+        name = max(spellings[key].items(), key=lambda item: item[1])[0]
+        terms.append(EntityTerm(name, first[key], counts[key], tuple(form for form in forms.get(key, {}) if form != name)))
+    return terms
+
+
+def _sample_units(units: list[tuple[object, str, bool]], max_texts: int | None, seed: int) -> list[tuple[object, str]]:
+    """Sample (label, text, is_document_text) units to `max_texts`.
+
+    Without extra texts this is exactly `_sample` (cached teacher embeddings of earlier runs stay valid). With
+    extras, every document's own text is kept first and the remaining budget is sampled from the extras, so a
+    cap never drops whole documents.
+    """
+    if max_texts is None or max_texts >= len(units) or all(primary for _, _, primary in units):
+        return [(label, text) for label, text, _ in _sample(units, max_texts, seed)]
+    primary = [(label, text) for label, text, is_primary in units if is_primary]
+    if len(primary) >= max_texts:
+        return _sample(primary, max_texts, seed)
+    extras = [(label, text) for label, text, is_primary in units if not is_primary]
+    return primary + _sample(extras, max_texts - len(primary), seed)
+
+
 def build_tokenlearn_pool(
     df: pd.DataFrame,
     max_texts: int | None,
@@ -112,35 +177,64 @@ def build_tokenlearn_pool(
     lowercase_variants: bool = True,
     lemma_variants: bool = True,
     metadata: bool = False,
+    search_queries: bool = False,
+    objectives: bool = True,
+    entities: Sequence[EntityTerm] = (),
+    extra_texts: Sequence[str] = (),
 ) -> TokenlearnPool:
     """Teacher texts and examples for tokenlearn.
 
     Document texts come first, in row order, sampled to `max_texts` (for frames without full texts, questions
-    or keyword lists this is exactly `training_texts`, so cached teacher embeddings stay valid). Keyword terms
-    follow, each with its spelling variants as extra examples.
+    or keyword lists this is exactly `training_texts`, so cached teacher embeddings stay valid; with extra texts
+    every document keeps its own text). Keyword terms follow, each with its spelling variants as extra examples,
+    then entity terms (not already keyword terms), each attributed to the first document that names it, with its
+    variants and surface forms. `extra_texts` (e.g. Wikipedia leads) come last; like keyword terms they belong to
+    no document and are used in every fold.
     """
     units = [
-        (label, text)
+        (label, text, index == 0)
         for label, row in df.iterrows()
-        for text in document_texts(row, chunk_chars, questions, metadata)
+        for index, text in enumerate(document_texts(row, chunk_chars, questions, metadata, search_queries, objectives))
     ]
-    units = _sample(units, max_texts, seed)
     pool = TokenlearnPool()
-    for label, text in units:
+    for label, text in _sample_units(units, max_texts, seed):
         pool.examples.append(Example(len(pool.teacher_texts), text, label, True))
         pool.teacher_texts.append(text)
+    known = set()
     for term in dict.fromkeys(keyword_terms):
+        known.add(term.lower())
         index = len(pool.teacher_texts)
         pool.teacher_texts.append(term)
         pool.examples += [Example(index, variant, None, False) for variant in keyword_variants(term, lowercase_variants, lemma_variants)]
+    for entity in entities:
+        if entity.name.lower() in known:
+            continue
+        known.add(entity.name.lower())
+        index = len(pool.teacher_texts)
+        pool.teacher_texts.append(entity.name)
+        variants = keyword_variants(entity.name, lowercase_variants, lemma_variants) + list(entity.forms)
+        pool.examples += [Example(index, variant, entity.document, False) for variant in dict.fromkeys(variants)]
+    for text in dict.fromkeys(extra_texts):
+        pool.examples.append(Example(len(pool.teacher_texts), text, None, True))
+        pool.teacher_texts.append(text)
     return pool
 
 
 def build_pairs(
-    df: pd.DataFrame, max_pairs: int | None, seed: int, questions: bool = True, answers: bool = False
+    df: pd.DataFrame,
+    max_pairs: int | None,
+    seed: int,
+    questions: bool = True,
+    answers: bool = False,
+    search_queries: bool = False,
+    objectives: bool = True,
+    entities: bool = False,
+    metadata: bool = False,
 ) -> tuple[list[str], list[str]]:
     """Contrastive pairs: each keyword -> its document (without keywords), title -> description and, where the
-    document has them, each question -> its document and (with `answers`) each question -> its answer."""
+    document has them, each question -> its document and (with `answers`) each question -> its answer; with the
+    other flags also search query -> document, learning objective -> document, entity name -> document and
+    metadata text -> document."""
     pairs: list[tuple[str, str]] = []
     for _, row in df.iterrows():
         document = document_text(row, with_keywords=False)
@@ -155,6 +249,16 @@ def build_pairs(
                 for question, answer in zip(_list(row, "questions"), _list(row, "answers"))
                 if question and answer
             )
+        if search_queries:
+            pairs.extend((query, document) for query in _list(row, "search_queries") if query)
+        if objectives:
+            pairs.extend((objective, document) for objective in _list(row, "objectives") if objective)
+        if entities:
+            pairs.extend((name, document) for name in _list(row, "entities") if name)
+        if metadata:
+            meta = row.get("metadata") if hasattr(row, "get") else ""
+            if meta:
+                pairs.append((str(meta), document))
     pairs = _sample(pairs, max_pairs, seed)
     return [anchor for anchor, _ in pairs], [positive for _, positive in pairs]
 

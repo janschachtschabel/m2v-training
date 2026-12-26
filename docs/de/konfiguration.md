@@ -16,12 +16,23 @@ einer Fehlermeldung abgelehnt.
 | `data_files` | `[]` | lokale Exporte (`;`-getrenntes CSV, `.csv.gz`); Platzhalter erlaubt; mit synthetischem Datensatz optional |
 | `synthetic.enabled` | `false` | synthetischen Datensatz verwenden |
 | `synthetic.dataset` | `JanSchachtschabel/synthetic-german-educational-materials-50k` | Hub-Name, lokaler Ordner oder Parquet-Datei |
+| `synthetic.datasets` | `[]` | mehrere Datensätze mit demselben Schema (z. B. die Bildungsbereichs-Datensätze); ersetzt `dataset` |
+| `synthetic.deduplicate` | `true` | Datensätze, deren ID oder Titel und Beschreibung schon in einem früheren Datensatz vorkamen, überspringen |
 | `synthetic.revision` | `null` | feste Hub-Revision (Commit oder Tag) für Reproduzierbarkeit |
 | `synthetic.splits` | alle drei | welche Teile des Datensatzes gelesen werden (getrennt wird von `m2vtrain`) |
 | `synthetic.use_fulltext`, `fulltext_chunk_chars` | `true`, 1200 | Volltexte als Tokenlearn-Texte und fürs Vokabular, in Abschnitten aus ganzen Absätzen |
 | `synthetic.use_questions`, `max_questions_per_doc` | `true`, 3 | Fragen als Tokenlearn-Texte und Paare Frage → Dokument |
 | `synthetic.use_answers` | `false` | Antworten als zusätzliche Tokenlearn-Texte und Paare Frage -> Antwort |
-| `synthetic.use_metadata` | `false` | ein zusätzlicher Trainingstext pro Datensatz aus Fach, Thema, Zielgruppe, Bildungsstufe und Materialart |
+| `synthetic.use_metadata` | `false` | ein zusätzlicher Trainingstext pro Datensatz aus allen Klassifikationen (Fach, Thema, Zielgruppe, Bildungsstufe, Materialart, Bildungsbereich, Beruf, Lernort, Sozialform …) |
+| `synthetic.metadata_pairs` | `false` | dazu ein Paar Metadaten-Text → Dokument (für Facetten-Suchen) |
+| `synthetic.use_search_queries` | `false` | Suchanfragen als Tokenlearn-Texte und Paare Anfrage → Dokument (die Evaluation nutzt sie immer) |
+| `synthetic.use_learning_objectives` | `false` | Lernziele als Tokenlearn-Texte und Paare Lernziel → Dokument |
+| `synthetic.use_entities` | `false` | Entitäten und Fachbegriffe als Paare Name → Dokument; Namen in mindestens `entity_min_docs` (2) Datensätzen werden Tokenlearn-Begriffe, mit ihren Schreibweisen im Text als Varianten, höchstens `max_entity_terms` |
+| `synthetic.include_fictional_entities`, `max_entities_per_doc` | `false`, `null` | erfundene Namen der generierten Texte mitnehmen; Entitäten pro Datensatz begrenzen |
+| `wikipedia.enabled` | `false` | Einleitungen der deutschen Wikipedia ([JanSchachtschabel/wikipedia-de-einleitungen](https://huggingface.co/datasets/JanSchachtschabel/wikipedia-de-einleitungen), CC BY-SA 4.0) als zusätzliche Trainingstexte; nie in der Evaluation |
+| `wikipedia.field`, `chunk_chars` | `excerpt`, 1200 | `excerpt` (bis 600 Zeichen) oder `text` (ganze Einleitung, in Abschnitten) |
+| `wikipedia.max_articles`, `min_chars` | 300000, 80 | Stichprobe der Artikel, zu kurze Texte weglassen |
+| `wikipedia.tokenlearn`, `pairs`, `add_to_vocabulary` | `true`, `true`, `false` | als Tokenlearn-Texte, als Paare Titel → Text, fürs Vokabular |
 | `synthetic.max_documents` | `null` | Stichprobe (Schnelltests) |
 | `keyword_lists.files` | `[]` | Keyword-Listen, ein Begriff pro Zeile |
 | `keyword_lists.min_count`, `max_keywords` | 1, `null` | nach der Anzahl-Spalte filtern, Zahl der Begriffe begrenzen |
@@ -40,8 +51,10 @@ einer Fehlermeldung abgelehnt.
 | `cross_validation.shared_vocabulary` | `false` | ein Vokabular und eine Destillation für alle Folds (schneller, leicht optimistisch) |
 | `seed` | 42 | Seed für Aufteilung, Stichproben und Training |
 | `eval.*` | | Anzahl Anfragen, Optionen der Fach-Klassifikation |
+| `eval.probe_fields` | `[]` | weitere Klassifikationen mit eigener Probe wie das Fach, z. B. `education_sector`, `content_type`, `educational_context`, `target_group` |
+| `eval.max_search_queries`, `max_entity_queries` | 2000, 1000 | Anfragen der Suchanfragen- und Entitäten-Aufgabe |
 | `eval_modes` | `["raw", "lemma"]` | Eingabearten der Evaluation |
-| `baseline_models` | `[]` | Model2Vec- oder Sentence-Transformers-Modelle zum Vergleich |
+| `baseline_models` | `[]` | Model2Vec- oder Sentence-Transformers-Modelle zum Vergleich; e5 und arctic-embed bekommen automatisch ihre Präfixe (`query: `, `passage: `) |
 | `evaluate_teacher` | `false` | auch den Lehrer bewerten (langsam) |
 
 ## Lehrer
@@ -52,14 +65,19 @@ einer Fehlermeldung abgelehnt.
 | `teacher.trust_remote_code` | `true` bei gte | nur für Modelle mit eigenem Code |
 | `teacher.pooling` | `mean` | Pooling bei der Destillation: `mean`, `last` (Decoder wie Qwen3), `first` (CLS), `pooler` |
 | `teacher.document_prefix` | `""` | Text vor jedem Dokument, z. B. `"passage: "` bei e5 |
+| `teacher.query_prefix` | `""` | Text vor Anfragen, nur wenn der Lehrer selbst bewertet wird (`"query: "` bei arctic-embed und e5) |
+| `teacher.cache_dtype` | `float32` | `float16` halbiert Plattenplatz der Lehrer-Embeddings und den Speicher der Ziele |
 | `teacher.batch_size` | 64 | Texte pro Lehrer-Schritt |
 | `teacher.max_seq_length` | `null` | Lehrer-Eingabe in Tokens begrenzen (Speicher wächst quadratisch mit der Länge) |
 | `teacher.dtype` | `auto` | `float16`/`bfloat16` halbieren auf der GPU Speicher und Zeit; die CPU nutzt immer float32 |
 | `teacher.device` | `null` (automatisch) | `cuda`, `cuda:0`, `cpu`, `mps` |
 | `teacher.devices` | `[]` | mehrere GPUs für die Lehrer-Embeddings, z. B. `["cuda:0", "cuda:1"]`: je eine Lehrer-Kopie pro GPU, die Texte werden gleichmäßig verteilt; ändert den Cache-Schlüssel nicht ([zwei-gpus.md](zwei-gpus.md)) |
 
-`max_seq_length` oder `dtype` zu ändern, ändert den Cache-Schlüssel der Lehrer-Embeddings (die Standardwerte
-lassen ältere Caches gültig).
+Lehrer-Embeddings liegen pro Text in `cache/teacher/store-<schlüssel>/`: Jeder Lauf mit demselben Lehrer, Präfix,
+`max_seq_length`, `dtype` und `cache_dtype` nutzt die schon berechneten Texte, auch wenn sich seine übrigen Texte
+unterscheiden (andere Dimensionen, mehr Daten, andere Folds). `m2vtrain embed <config…>` berechnet sie für mehrere
+Läufe in einem Durchgang; `m2vtrain prepare <config…>` zählt ohne GPU, wie viele noch fehlen. Ganze Cache-Dateien
+älterer Versionen (`<hash>.npy`) werden weiter gelesen.
 
 ## Modell und Training
 
@@ -69,8 +87,9 @@ lassen ältere Caches gültig).
 | `vocab.max_vocab_size` | 200000 | Obergrenze für zusätzliches Vokabular (Keywords bleiben immer) |
 | `vocab.min_word_count`, `keyword_min_docs` | 5, 3 | Mindesthäufigkeit von Korpuswörtern und Dokument-Keywords |
 | `vocab.add_lemmas`, `add_lowercase_variants`, `include_keywords` | `true` | welche Einträge dazukommen |
+| `vocab.include_entities` | `false` | Entitäten der synthetischen Datensätze zählen wie Keywords (mehr Vokabular) |
 | `input_mode`, `lemma_share` | `mixed`, 0.5 | Eingabe des statischen Modells beim Training: `raw`, `lemma` oder gemischt |
-| `tokenlearn.enabled`, `max_texts` | `true`, `null` | Tokenlearn auf (allen) Texten |
+| `tokenlearn.enabled`, `max_texts` | `true`, `null` | Tokenlearn auf (allen) Texten; bei einer Obergrenze bleibt der Haupttext jedes Dokuments immer drin, der Rest wird gezogen |
 | `tokenlearn.train.*` | Lernrate 1e-3, Early Stopping 5 | `max_epochs`, `learning_rate`, `batch_size`, `device` |
 | `pairs.enabled`, `max_pairs` | `false`, 500000 | kontrastives Paar-Training und seine Obergrenze (`null`: alle Paare) |
 | `pairs.train.*` | Lernrate 1e-4, Early Stopping 5 | wie oben |
@@ -101,5 +120,7 @@ lassen ältere Caches gültig).
 | `configs/dual-gpu/final-5fold-qwen3-4b-512.json` | dasselbe mit 512 Dimensionen (nutzt die gespeicherten Lehrer-Embeddings des 256er-Laufs) |
 | `configs/qwen3-4b-edu/full.json` | ein Lauf auf beiden GPUs: Qwen3-Embedding-4B, alle Keywords, Volltexte, Beschreibungen, Fragen, Antworten und Metadaten, einzelner Hold-out-Split |
 | `configs/qwen3-4b-edu/smoke.json` | dieselbe Rezeptur auf 1.200 Datensätzen, prüft die GPU-Einrichtung in Minuten |
+| `configs/arctic-edu/*.json` | arctic-embed-l-v2.0 als Lehrer, alle sechs synthetischen Datensätze mit allen Feldern und 1 Mio. Wikipedia-Einleitungen: Serie aus Klein (256), Standard (512, zuerst) und Max. Qualität (1024), jeweils int8; siehe [configs/arctic-edu/README.de.md](../../configs/arctic-edu/README.de.md) |
+| `configs/experiments/*.json` | Kurzläufe auf 8.000 Datensätzen (Dimensionen, Vokabular, PCA ohne Training); Ergebnisse in [experimente.md](experimente.md) |
 
 Alle erwarten `data/keywords.txt`; ohne `keyword_lists` wird nur mit dem synthetischen Datensatz trainiert.

@@ -1,0 +1,1843 @@
+{
+  "collected_at": "2026-11-08T22:25:33+01:00",
+  "runs": [
+    {
+      "run": "20261108-133205-m2v-qwen3-4b-256-edu-full",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 256,
+        "max_documents": null,
+        "test_fraction": 0.05,
+        "vocab": {
+          "min_word_count": 5,
+          "keyword_min_docs": 3,
+          "max_vocab_size": 250000
+        },
+        "tokenlearn": {
+          "enabled": true,
+          "max_texts": 500000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": true,
+          "max_pairs": 500000,
+          "max_epochs": 35,
+          "learning_rate": 0.0001
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 50000,
+        "keyword_list_terms": 24667,
+        "train_documents": 47452,
+        "test_documents": 2548,
+        "added_vocabulary": 249072,
+        "tokens": 479325,
+        "tokenlearn_texts": 553109,
+        "pairs": 500000
+      },
+      "minutes": 331.7,
+      "test_split_fingerprint": "21d56781d771fcc9",
+      "variants": {
+        "float16": {
+          "size_mb": 245.4,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.493544,
+              "keyword_recall@10": 0.57558,
+              "keyword_lower_ndcg@10": 0.378979,
+              "keyword_lower_recall@10": 0.442549,
+              "title_queries": 2411,
+              "title_mrr@10": 0.630939,
+              "title_recall@10": 0.88511,
+              "question_queries": 2000,
+              "question_mrr@10": 0.416173,
+              "question_recall@10": 0.674,
+              "subject_classes": 269,
+              "subject_test_docs": 1560,
+              "subject_macro_f1": 0.715391
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.479965,
+              "keyword_recall@10": 0.563134,
+              "keyword_lower_ndcg@10": 0.476346,
+              "keyword_lower_recall@10": 0.559662,
+              "title_queries": 2411,
+              "title_mrr@10": 0.58759,
+              "title_recall@10": 0.850684,
+              "question_queries": 2000,
+              "question_mrr@10": 0.391171,
+              "question_recall@10": 0.639,
+              "subject_classes": 269,
+              "subject_test_docs": 1560,
+              "subject_macro_f1": 0.736426
+            }
+          }
+        },
+        "int8": {
+          "size_mb": 122.7,
+          "clusters": null,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.491789,
+              "keyword_recall@10": 0.57205,
+              "keyword_lower_ndcg@10": 0.374631,
+              "keyword_lower_recall@10": 0.44029,
+              "title_queries": 2411,
+              "title_mrr@10": 0.629032,
+              "title_recall@10": 0.887184,
+              "question_queries": 2000,
+              "question_mrr@10": 0.414904,
+              "question_recall@10": 0.6745,
+              "subject_classes": 269,
+              "subject_test_docs": 1560,
+              "subject_macro_f1": 0.707692
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.478848,
+              "keyword_recall@10": 0.56141,
+              "keyword_lower_ndcg@10": 0.475793,
+              "keyword_lower_recall@10": 0.558438,
+              "title_queries": 2411,
+              "title_mrr@10": 0.588754,
+              "title_recall@10": 0.850684,
+              "question_queries": 2000,
+              "question_mrr@10": 0.390433,
+              "question_recall@10": 0.638,
+              "subject_classes": 269,
+              "subject_test_docs": 1560,
+              "subject_macro_f1": 0.731371
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.463495,
+            "keyword_recall@10": 0.468729,
+            "keyword_lower_ndcg@10": 0.463495,
+            "keyword_lower_recall@10": 0.468729,
+            "title_queries": 2411,
+            "title_mrr@10": 0.646253,
+            "title_recall@10": 0.825384,
+            "question_queries": 2000,
+            "question_mrr@10": 0.384566,
+            "question_recall@10": 0.557,
+            "subject_classes": 269,
+            "subject_test_docs": 1560,
+            "subject_macro_f1": 0.794482
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.516559,
+            "keyword_recall@10": 0.533356,
+            "keyword_lower_ndcg@10": 0.516962,
+            "keyword_lower_recall@10": 0.53344,
+            "title_queries": 2411,
+            "title_mrr@10": 0.618889,
+            "title_recall@10": 0.819577,
+            "question_queries": 2000,
+            "question_mrr@10": 0.459459,
+            "question_recall@10": 0.6485,
+            "subject_classes": 269,
+            "subject_test_docs": 1560,
+            "subject_macro_f1": 0.809893
+          }
+        },
+        "JanSchachtschabel/m2v-gte-256-edu-v2": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.533483,
+            "keyword_recall@10": 0.616487,
+            "keyword_lower_ndcg@10": 0.414632,
+            "keyword_lower_recall@10": 0.493102,
+            "title_queries": 2411,
+            "title_mrr@10": 0.700998,
+            "title_recall@10": 0.950228,
+            "question_queries": 2000,
+            "question_mrr@10": 0.432147,
+            "question_recall@10": 0.6785,
+            "subject_classes": 269,
+            "subject_test_docs": 1560,
+            "subject_macro_f1": 0.725897
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.523058,
+            "keyword_recall@10": 0.598735,
+            "keyword_lower_ndcg@10": 0.518595,
+            "keyword_lower_recall@10": 0.592988,
+            "title_queries": 2411,
+            "title_mrr@10": 0.670026,
+            "title_recall@10": 0.91995,
+            "question_queries": 2000,
+            "question_mrr@10": 0.451972,
+            "question_recall@10": 0.6985,
+            "subject_classes": 269,
+            "subject_test_docs": 1560,
+            "subject_macro_f1": 0.708469
+          }
+        },
+        "minishlab/potion-multilingual-128M": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.385428,
+            "keyword_recall@10": 0.462851,
+            "keyword_lower_ndcg@10": 0.333584,
+            "keyword_lower_recall@10": 0.412547,
+            "title_queries": 2411,
+            "title_mrr@10": 0.601533,
+            "title_recall@10": 0.875985,
+            "question_queries": 2000,
+            "question_mrr@10": 0.328693,
+            "question_recall@10": 0.543,
+            "subject_classes": 269,
+            "subject_test_docs": 1560,
+            "subject_macro_f1": 0.680895
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.394497,
+            "keyword_recall@10": 0.478849,
+            "keyword_lower_ndcg@10": 0.393417,
+            "keyword_lower_recall@10": 0.474499,
+            "title_queries": 2411,
+            "title_mrr@10": 0.568867,
+            "title_recall@10": 0.856906,
+            "question_queries": 2000,
+            "question_mrr@10": 0.349341,
+            "question_recall@10": 0.587,
+            "subject_classes": 269,
+            "subject_test_docs": 1560,
+            "subject_macro_f1": 0.655688
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-191459-short-256",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 256,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 5,
+          "keyword_min_docs": 3,
+          "max_vocab_size": 250000
+        },
+        "tokenlearn": {
+          "enabled": true,
+          "max_texts": 40000,
+          "max_epochs": 20,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": true,
+          "max_pairs": 100000,
+          "max_epochs": 10,
+          "learning_rate": 0.0001
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 91577,
+        "tokens": 275439,
+        "tokenlearn_texts": 93109,
+        "pairs": 100000
+      },
+      "minutes": 32.2,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 141.0,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.204867,
+              "keyword_recall@10": 0.235369,
+              "keyword_lower_ndcg@10": 0.164673,
+              "keyword_lower_recall@10": 0.194645,
+              "title_queries": 1920,
+              "title_mrr@10": 0.28299,
+              "title_recall@10": 0.423438,
+              "question_queries": 1938,
+              "question_mrr@10": 0.132258,
+              "question_recall@10": 0.219814,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.848916
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.318029,
+              "keyword_recall@10": 0.355338,
+              "keyword_lower_ndcg@10": 0.305623,
+              "keyword_lower_recall@10": 0.343882,
+              "title_queries": 1920,
+              "title_mrr@10": 0.338274,
+              "title_recall@10": 0.466146,
+              "question_queries": 1938,
+              "question_mrr@10": 0.193734,
+              "question_recall@10": 0.293602,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.830347
+            }
+          }
+        },
+        "int8": {
+          "size_mb": 70.5,
+          "clusters": null,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.205562,
+              "keyword_recall@10": 0.236723,
+              "keyword_lower_ndcg@10": 0.164613,
+              "keyword_lower_recall@10": 0.195348,
+              "title_queries": 1920,
+              "title_mrr@10": 0.284184,
+              "title_recall@10": 0.423438,
+              "question_queries": 1938,
+              "question_mrr@10": 0.131963,
+              "question_recall@10": 0.219298,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.843127
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.31916,
+              "keyword_recall@10": 0.35759,
+              "keyword_lower_ndcg@10": 0.306591,
+              "keyword_lower_recall@10": 0.346035,
+              "title_queries": 1920,
+              "title_mrr@10": 0.338955,
+              "title_recall@10": 0.466667,
+              "question_queries": 1938,
+              "question_mrr@10": 0.194242,
+              "question_recall@10": 0.293602,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.833841
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        },
+        "JanSchachtschabel/m2v-gte-256-edu-v2": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.523841,
+            "keyword_recall@10": 0.606299,
+            "keyword_lower_ndcg@10": 0.39135,
+            "keyword_lower_recall@10": 0.471181,
+            "title_queries": 1920,
+            "title_mrr@10": 0.82102,
+            "title_recall@10": 0.968229,
+            "question_queries": 1938,
+            "question_mrr@10": 0.508502,
+            "question_recall@10": 0.71001,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.820776
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.518878,
+            "keyword_recall@10": 0.603714,
+            "keyword_lower_ndcg@10": 0.51481,
+            "keyword_lower_recall@10": 0.600181,
+            "title_queries": 1920,
+            "title_mrr@10": 0.793235,
+            "title_recall@10": 0.959896,
+            "question_queries": 1938,
+            "question_mrr@10": 0.529329,
+            "question_recall@10": 0.739422,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.833573
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-195319-short-256",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 256,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 5,
+          "keyword_min_docs": 3,
+          "max_vocab_size": 250000
+        },
+        "tokenlearn": {
+          "enabled": true,
+          "max_texts": 40000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": true,
+          "max_pairs": 100000,
+          "max_epochs": 15,
+          "learning_rate": 0.0005
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 91577,
+        "tokens": 275439,
+        "tokenlearn_texts": 93109,
+        "pairs": 100000
+      },
+      "minutes": 27.0,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 141.0,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.402035,
+              "keyword_recall@10": 0.472654,
+              "keyword_lower_ndcg@10": 0.330726,
+              "keyword_lower_recall@10": 0.39959,
+              "title_queries": 1920,
+              "title_mrr@10": 0.480843,
+              "title_recall@10": 0.6875,
+              "question_queries": 1938,
+              "question_mrr@10": 0.246182,
+              "question_recall@10": 0.393189,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.838932
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.424391,
+              "keyword_recall@10": 0.495459,
+              "keyword_lower_ndcg@10": 0.408458,
+              "keyword_lower_recall@10": 0.478704,
+              "title_queries": 1920,
+              "title_mrr@10": 0.481304,
+              "title_recall@10": 0.667708,
+              "question_queries": 1938,
+              "question_mrr@10": 0.289507,
+              "question_recall@10": 0.439112,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.823115
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        },
+        "JanSchachtschabel/m2v-gte-256-edu-v2": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.523841,
+            "keyword_recall@10": 0.606299,
+            "keyword_lower_ndcg@10": 0.39135,
+            "keyword_lower_recall@10": 0.471181,
+            "title_queries": 1920,
+            "title_mrr@10": 0.82102,
+            "title_recall@10": 0.968229,
+            "question_queries": 1938,
+            "question_mrr@10": 0.508502,
+            "question_recall@10": 0.71001,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.820776
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.518878,
+            "keyword_recall@10": 0.603714,
+            "keyword_lower_ndcg@10": 0.51481,
+            "keyword_lower_recall@10": 0.600181,
+            "title_queries": 1920,
+            "title_mrr@10": 0.793235,
+            "title_recall@10": 0.959896,
+            "question_queries": 1938,
+            "question_mrr@10": 0.529329,
+            "question_recall@10": 0.739422,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.833573
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-195319-short-512",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 512,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 5,
+          "keyword_min_docs": 3,
+          "max_vocab_size": 250000
+        },
+        "tokenlearn": {
+          "enabled": true,
+          "max_texts": 40000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": true,
+          "max_pairs": 100000,
+          "max_epochs": 15,
+          "learning_rate": 0.0005
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 91577,
+        "tokens": 275439,
+        "tokenlearn_texts": 93109,
+        "pairs": 100000
+      },
+      "minutes": 29.0,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 282.0,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.424284,
+              "keyword_recall@10": 0.493995,
+              "keyword_lower_ndcg@10": 0.347913,
+              "keyword_lower_recall@10": 0.415969,
+              "title_queries": 1920,
+              "title_mrr@10": 0.518055,
+              "title_recall@10": 0.714063,
+              "question_queries": 1938,
+              "question_mrr@10": 0.274543,
+              "question_recall@10": 0.423117,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.85341
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.443993,
+              "keyword_recall@10": 0.513169,
+              "keyword_lower_ndcg@10": 0.427714,
+              "keyword_lower_recall@10": 0.496013,
+              "title_queries": 1920,
+              "title_mrr@10": 0.515949,
+              "title_recall@10": 0.695833,
+              "question_queries": 1938,
+              "question_mrr@10": 0.309687,
+              "question_recall@10": 0.457172,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.823027
+            }
+          }
+        },
+        "int8": {
+          "size_mb": 141.0,
+          "clusters": null,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.425173,
+              "keyword_recall@10": 0.493552,
+              "keyword_lower_ndcg@10": 0.34709,
+              "keyword_lower_recall@10": 0.416962,
+              "title_queries": 1920,
+              "title_mrr@10": 0.519248,
+              "title_recall@10": 0.7125,
+              "question_queries": 1938,
+              "question_mrr@10": 0.275126,
+              "question_recall@10": 0.426213,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.855045
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.444366,
+              "keyword_recall@10": 0.513204,
+              "keyword_lower_ndcg@10": 0.42792,
+              "keyword_lower_recall@10": 0.494698,
+              "title_queries": 1920,
+              "title_mrr@10": 0.515529,
+              "title_recall@10": 0.696354,
+              "question_queries": 1938,
+              "question_mrr@10": 0.311217,
+              "question_recall@10": 0.458204,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.825975
+            }
+          }
+        },
+        "vq100000-int8": {
+          "size_mb": 53.4,
+          "clusters": 100000,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.402945,
+              "keyword_recall@10": 0.473114,
+              "keyword_lower_ndcg@10": 0.343184,
+              "keyword_lower_recall@10": 0.409524,
+              "title_queries": 1920,
+              "title_mrr@10": 0.488556,
+              "title_recall@10": 0.681771,
+              "question_queries": 1938,
+              "question_mrr@10": 0.254693,
+              "question_recall@10": 0.389577,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.832609
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.422176,
+              "keyword_recall@10": 0.491414,
+              "keyword_lower_ndcg@10": 0.408454,
+              "keyword_lower_recall@10": 0.476942,
+              "title_queries": 1920,
+              "title_mrr@10": 0.483671,
+              "title_recall@10": 0.661979,
+              "question_queries": 1938,
+              "question_mrr@10": 0.286395,
+              "question_recall@10": 0.428277,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.818128
+            }
+          }
+        },
+        "vq50000-int8": {
+          "size_mb": 27.8,
+          "clusters": 50000,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.374111,
+              "keyword_recall@10": 0.446306,
+              "keyword_lower_ndcg@10": 0.323797,
+              "keyword_lower_recall@10": 0.388917,
+              "title_queries": 1920,
+              "title_mrr@10": 0.462559,
+              "title_recall@10": 0.669271,
+              "question_queries": 1938,
+              "question_mrr@10": 0.236324,
+              "question_recall@10": 0.366873,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.839615
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.395081,
+              "keyword_recall@10": 0.465942,
+              "keyword_lower_ndcg@10": 0.381526,
+              "keyword_lower_recall@10": 0.450553,
+              "title_queries": 1920,
+              "title_mrr@10": 0.462046,
+              "title_recall@10": 0.643229,
+              "question_queries": 1938,
+              "question_mrr@10": 0.270049,
+              "question_recall@10": 0.416925,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.815701
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-202037-short-1024",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 1024,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 5,
+          "keyword_min_docs": 3,
+          "max_vocab_size": 250000
+        },
+        "tokenlearn": {
+          "enabled": true,
+          "max_texts": 40000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": true,
+          "max_pairs": 100000,
+          "max_epochs": 15,
+          "learning_rate": 0.0005
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 91577,
+        "tokens": 275439,
+        "tokenlearn_texts": 93109,
+        "pairs": 100000
+      },
+      "minutes": 31.9,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 564.1,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.434219,
+              "keyword_recall@10": 0.501296,
+              "keyword_lower_ndcg@10": 0.356792,
+              "keyword_lower_recall@10": 0.423179,
+              "title_queries": 1920,
+              "title_mrr@10": 0.532736,
+              "title_recall@10": 0.724479,
+              "question_queries": 1938,
+              "question_mrr@10": 0.28947,
+              "question_recall@10": 0.432405,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.851625
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.452808,
+              "keyword_recall@10": 0.519534,
+              "keyword_lower_ndcg@10": 0.437287,
+              "keyword_lower_recall@10": 0.503329,
+              "title_queries": 1920,
+              "title_mrr@10": 0.531245,
+              "title_recall@10": 0.70625,
+              "question_queries": 1938,
+              "question_mrr@10": 0.322295,
+              "question_recall@10": 0.471104,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.832251
+            }
+          }
+        },
+        "vq100000-int8": {
+          "size_mb": 104.6,
+          "clusters": 100000,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.4146,
+              "keyword_recall@10": 0.483028,
+              "keyword_lower_ndcg@10": 0.351554,
+              "keyword_lower_recall@10": 0.418075,
+              "title_queries": 1920,
+              "title_mrr@10": 0.49857,
+              "title_recall@10": 0.689583,
+              "question_queries": 1938,
+              "question_mrr@10": 0.261581,
+              "question_recall@10": 0.394737,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.83456
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.431729,
+              "keyword_recall@10": 0.503383,
+              "keyword_lower_ndcg@10": 0.417872,
+              "keyword_lower_recall@10": 0.486911,
+              "title_queries": 1920,
+              "title_mrr@10": 0.500568,
+              "title_recall@10": 0.676042,
+              "question_queries": 1938,
+              "question_mrr@10": 0.294577,
+              "question_recall@10": 0.441692,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.825554
+            }
+          }
+        },
+        "vq50000-int8": {
+          "size_mb": 53.4,
+          "clusters": 50000,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.375535,
+              "keyword_recall@10": 0.444038,
+              "keyword_lower_ndcg@10": 0.319868,
+              "keyword_lower_recall@10": 0.383425,
+              "title_queries": 1920,
+              "title_mrr@10": 0.466222,
+              "title_recall@10": 0.664583,
+              "question_queries": 1938,
+              "question_mrr@10": 0.245101,
+              "question_recall@10": 0.370485,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.84039
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.404712,
+              "keyword_recall@10": 0.477838,
+              "keyword_lower_ndcg@10": 0.39062,
+              "keyword_lower_recall@10": 0.462533,
+              "title_queries": 1920,
+              "title_mrr@10": 0.474733,
+              "title_recall@10": 0.652604,
+              "question_queries": 1938,
+              "question_mrr@10": 0.27858,
+              "question_recall@10": 0.428793,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.832591
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-205249-short-256-vocab",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 256,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 2,
+          "keyword_min_docs": 2,
+          "max_vocab_size": 400000
+        },
+        "tokenlearn": {
+          "enabled": true,
+          "max_texts": 40000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": true,
+          "max_pairs": 100000,
+          "max_epochs": 15,
+          "learning_rate": 0.0005
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 163215,
+        "tokens": 370681,
+        "tokenlearn_texts": 93109,
+        "pairs": 100000
+      },
+      "minutes": 30.2,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 189.8,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.413888,
+              "keyword_recall@10": 0.48606,
+              "keyword_lower_ndcg@10": 0.334898,
+              "keyword_lower_recall@10": 0.403003,
+              "title_queries": 1920,
+              "title_mrr@10": 0.511612,
+              "title_recall@10": 0.709896,
+              "question_queries": 1938,
+              "question_mrr@10": 0.267421,
+              "question_recall@10": 0.420537,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.816412
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.423707,
+              "keyword_recall@10": 0.496008,
+              "keyword_lower_ndcg@10": 0.411344,
+              "keyword_lower_recall@10": 0.482619,
+              "title_queries": 1920,
+              "title_mrr@10": 0.503273,
+              "title_recall@10": 0.691146,
+              "question_queries": 1938,
+              "question_mrr@10": 0.2979,
+              "question_recall@10": 0.4613,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.808642
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-202239-short-512-vocab",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 512,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 2,
+          "keyword_min_docs": 2,
+          "max_vocab_size": 400000
+        },
+        "tokenlearn": {
+          "enabled": true,
+          "max_texts": 40000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": true,
+          "max_pairs": 100000,
+          "max_epochs": 15,
+          "learning_rate": 0.0005
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 163215,
+        "tokens": 370681,
+        "tokenlearn_texts": 93109,
+        "pairs": 100000
+      },
+      "minutes": 31.6,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 379.6,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.438559,
+              "keyword_recall@10": 0.506623,
+              "keyword_lower_ndcg@10": 0.356362,
+              "keyword_lower_recall@10": 0.426842,
+              "title_queries": 1920,
+              "title_mrr@10": 0.547594,
+              "title_recall@10": 0.734896,
+              "question_queries": 1938,
+              "question_mrr@10": 0.297178,
+              "question_recall@10": 0.44324,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.820726
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.445329,
+              "keyword_recall@10": 0.520657,
+              "keyword_lower_ndcg@10": 0.433066,
+              "keyword_lower_recall@10": 0.506952,
+              "title_queries": 1920,
+              "title_mrr@10": 0.538507,
+              "title_recall@10": 0.711979,
+              "question_queries": 1938,
+              "question_mrr@10": 0.3203,
+              "question_recall@10": 0.479876,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.816493
+            }
+          }
+        },
+        "int8": {
+          "size_mb": 189.8,
+          "clusters": null,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.435967,
+              "keyword_recall@10": 0.504656,
+              "keyword_lower_ndcg@10": 0.354727,
+              "keyword_lower_recall@10": 0.425631,
+              "title_queries": 1920,
+              "title_mrr@10": 0.547536,
+              "title_recall@10": 0.734896,
+              "question_queries": 1938,
+              "question_mrr@10": 0.296435,
+              "question_recall@10": 0.442208,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.821643
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.444054,
+              "keyword_recall@10": 0.520964,
+              "keyword_lower_ndcg@10": 0.431585,
+              "keyword_lower_recall@10": 0.506259,
+              "title_queries": 1920,
+              "title_mrr@10": 0.53698,
+              "title_recall@10": 0.713021,
+              "question_queries": 1938,
+              "question_mrr@10": 0.321083,
+              "question_recall@10": 0.478328,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.807179
+            }
+          }
+        },
+        "vq100000-int8": {
+          "size_mb": 54.2,
+          "clusters": 100000,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.397484,
+              "keyword_recall@10": 0.469004,
+              "keyword_lower_ndcg@10": 0.333119,
+              "keyword_lower_recall@10": 0.396421,
+              "title_queries": 1920,
+              "title_mrr@10": 0.495277,
+              "title_recall@10": 0.691146,
+              "question_queries": 1938,
+              "question_mrr@10": 0.259164,
+              "question_recall@10": 0.407121,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.80748
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.415248,
+              "keyword_recall@10": 0.488143,
+              "keyword_lower_ndcg@10": 0.403632,
+              "keyword_lower_recall@10": 0.474998,
+              "title_queries": 1920,
+              "title_mrr@10": 0.503818,
+              "title_recall@10": 0.682813,
+              "question_queries": 1938,
+              "question_mrr@10": 0.292069,
+              "question_recall@10": 0.44324,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.794769
+            }
+          }
+        },
+        "vq200000-int8": {
+          "size_mb": 105.4,
+          "clusters": 200000,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.422309,
+              "keyword_recall@10": 0.490475,
+              "keyword_lower_ndcg@10": 0.348881,
+              "keyword_lower_recall@10": 0.412215,
+              "title_queries": 1920,
+              "title_mrr@10": 0.525406,
+              "title_recall@10": 0.713542,
+              "question_queries": 1938,
+              "question_mrr@10": 0.278418,
+              "question_recall@10": 0.419505,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.819456
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.438353,
+              "keyword_recall@10": 0.515742,
+              "keyword_lower_ndcg@10": 0.426216,
+              "keyword_lower_recall@10": 0.501554,
+              "title_queries": 1920,
+              "title_mrr@10": 0.521994,
+              "title_recall@10": 0.697917,
+              "question_queries": 1938,
+              "question_mrr@10": 0.306653,
+              "question_recall@10": 0.457688,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.816432
+            }
+          }
+        },
+        "vq25000-int8": {
+          "size_mb": 15.8,
+          "clusters": 25000,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.35179,
+              "keyword_recall@10": 0.421363,
+              "keyword_lower_ndcg@10": 0.298113,
+              "keyword_lower_recall@10": 0.353236,
+              "title_queries": 1920,
+              "title_mrr@10": 0.437353,
+              "title_recall@10": 0.625,
+              "question_queries": 1938,
+              "question_mrr@10": 0.22622,
+              "question_recall@10": 0.367389,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.80952
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.380057,
+              "keyword_recall@10": 0.450679,
+              "keyword_lower_ndcg@10": 0.370071,
+              "keyword_lower_recall@10": 0.43965,
+              "title_queries": 1920,
+              "title_mrr@10": 0.449751,
+              "title_recall@10": 0.634375,
+              "question_queries": 1938,
+              "question_mrr@10": 0.263968,
+              "question_recall@10": 0.410733,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.780246
+            }
+          }
+        },
+        "vq50000-int8": {
+          "size_mb": 28.6,
+          "clusters": 50000,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.374849,
+              "keyword_recall@10": 0.447572,
+              "keyword_lower_ndcg@10": 0.323339,
+              "keyword_lower_recall@10": 0.389956,
+              "title_queries": 1920,
+              "title_mrr@10": 0.463957,
+              "title_recall@10": 0.651042,
+              "question_queries": 1938,
+              "question_mrr@10": 0.242644,
+              "question_recall@10": 0.381837,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.800981
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.393116,
+              "keyword_recall@10": 0.465437,
+              "keyword_lower_ndcg@10": 0.380606,
+              "keyword_lower_recall@10": 0.451336,
+              "title_queries": 1920,
+              "title_mrr@10": 0.479263,
+              "title_recall@10": 0.657292,
+              "question_queries": 1938,
+              "question_mrr@10": 0.273781,
+              "question_recall@10": 0.424149,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.779739
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-212056-pca-256",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 256,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 5,
+          "keyword_min_docs": 3,
+          "max_vocab_size": 250000
+        },
+        "tokenlearn": {
+          "enabled": false,
+          "max_texts": 40000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": false,
+          "max_pairs": 100000,
+          "max_epochs": 15,
+          "learning_rate": 0.0005
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 91577,
+        "tokens": 275439
+      },
+      "minutes": 7.7,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 141.0,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.154079,
+              "keyword_recall@10": 0.188449,
+              "keyword_lower_ndcg@10": 0.128949,
+              "keyword_lower_recall@10": 0.155763,
+              "title_queries": 1920,
+              "title_mrr@10": 0.254296,
+              "title_recall@10": 0.394792,
+              "question_queries": 1938,
+              "question_mrr@10": 0.08359,
+              "question_recall@10": 0.147575,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.786048
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.395088,
+              "keyword_recall@10": 0.478357,
+              "keyword_lower_ndcg@10": 0.380129,
+              "keyword_lower_recall@10": 0.461152,
+              "title_queries": 1920,
+              "title_mrr@10": 0.44849,
+              "title_recall@10": 0.663021,
+              "question_queries": 1938,
+              "question_mrr@10": 0.257139,
+              "question_recall@10": 0.406605,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.761668
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-205434-pca-512",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 512,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 5,
+          "keyword_min_docs": 3,
+          "max_vocab_size": 250000
+        },
+        "tokenlearn": {
+          "enabled": false,
+          "max_texts": 40000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": false,
+          "max_pairs": 100000,
+          "max_epochs": 15,
+          "learning_rate": 0.0005
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 91577,
+        "tokens": 275439
+      },
+      "minutes": 7.9,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 282.0,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.170634,
+              "keyword_recall@10": 0.201634,
+              "keyword_lower_ndcg@10": 0.141975,
+              "keyword_lower_recall@10": 0.169775,
+              "title_queries": 1920,
+              "title_mrr@10": 0.282271,
+              "title_recall@10": 0.426563,
+              "question_queries": 1938,
+              "question_mrr@10": 0.099322,
+              "question_recall@10": 0.162539,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.797999
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.419431,
+              "keyword_recall@10": 0.502783,
+              "keyword_lower_ndcg@10": 0.403888,
+              "keyword_lower_recall@10": 0.484078,
+              "title_queries": 1920,
+              "title_mrr@10": 0.488289,
+              "title_recall@10": 0.695312,
+              "question_queries": 1938,
+              "question_mrr@10": 0.281132,
+              "question_recall@10": 0.433437,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.772094
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-210248-pca-1024",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 1024,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 5,
+          "keyword_min_docs": 3,
+          "max_vocab_size": 250000
+        },
+        "tokenlearn": {
+          "enabled": false,
+          "max_texts": 40000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": false,
+          "max_pairs": 100000,
+          "max_epochs": 15,
+          "learning_rate": 0.0005
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 91577,
+        "tokens": 275439
+      },
+      "minutes": 8.0,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 564.1,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.180231,
+              "keyword_recall@10": 0.212006,
+              "keyword_lower_ndcg@10": 0.149336,
+              "keyword_lower_recall@10": 0.176325,
+              "title_queries": 1920,
+              "title_mrr@10": 0.296354,
+              "title_recall@10": 0.446354,
+              "question_queries": 1938,
+              "question_mrr@10": 0.105135,
+              "question_recall@10": 0.170279,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.804582
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.431954,
+              "keyword_recall@10": 0.511994,
+              "keyword_lower_ndcg@10": 0.415508,
+              "keyword_lower_recall@10": 0.492788,
+              "title_queries": 1920,
+              "title_mrr@10": 0.502806,
+              "title_recall@10": 0.709375,
+              "question_queries": 1938,
+              "question_mrr@10": 0.29525,
+              "question_recall@10": 0.449432,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.778236
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        }
+      }
+    },
+    {
+      "run": "20261108-211104-pca-2560",
+      "settings": {
+        "teacher": "Qwen/Qwen3-Embedding-4B",
+        "pca_dims": 2560,
+        "max_documents": 8000,
+        "test_fraction": 0.25,
+        "vocab": {
+          "min_word_count": 5,
+          "keyword_min_docs": 3,
+          "max_vocab_size": 250000
+        },
+        "tokenlearn": {
+          "enabled": false,
+          "max_texts": 40000,
+          "max_epochs": 40,
+          "learning_rate": 0.001
+        },
+        "pairs": {
+          "enabled": false,
+          "max_pairs": 100000,
+          "max_epochs": 15,
+          "learning_rate": 0.0005
+        },
+        "quantize_to": "float16"
+      },
+      "facts": {
+        "synthetic_documents": 8000,
+        "keyword_list_terms": 24667,
+        "train_documents": 6062,
+        "test_documents": 1938,
+        "added_vocabulary": 91577,
+        "tokens": 275439
+      },
+      "minutes": 8.4,
+      "test_split_fingerprint": "728d244d6c1a89ee",
+      "variants": {
+        "float16": {
+          "size_mb": 1410.2,
+          "model": {
+            "raw": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.18329,
+              "keyword_recall@10": 0.214106,
+              "keyword_lower_ndcg@10": 0.151912,
+              "keyword_lower_recall@10": 0.178714,
+              "title_queries": 1920,
+              "title_mrr@10": 0.301389,
+              "title_recall@10": 0.453125,
+              "question_queries": 1938,
+              "question_mrr@10": 0.10821,
+              "question_recall@10": 0.174407,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.80952
+            },
+            "lemma": {
+              "keyword_queries": 1000,
+              "keyword_ndcg@10": 0.438384,
+              "keyword_recall@10": 0.518913,
+              "keyword_lower_ndcg@10": 0.421631,
+              "keyword_lower_recall@10": 0.499308,
+              "title_queries": 1920,
+              "title_mrr@10": 0.510579,
+              "title_recall@10": 0.7125,
+              "question_queries": 1938,
+              "question_mrr@10": 0.299145,
+              "question_recall@10": 0.452012,
+              "subject_classes": 35,
+              "subject_test_docs": 727,
+              "subject_macro_f1": 0.77823
+            }
+          }
+        }
+      },
+      "baselines": {
+        "tfidf": {
+          "raw": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.395761,
+            "keyword_recall@10": 0.403698,
+            "keyword_lower_ndcg@10": 0.395761,
+            "keyword_lower_recall@10": 0.403698,
+            "title_queries": 1920,
+            "title_mrr@10": 0.616345,
+            "title_recall@10": 0.761458,
+            "question_queries": 1938,
+            "question_mrr@10": 0.355152,
+            "question_recall@10": 0.501548,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.862288
+          },
+          "lemma": {
+            "keyword_queries": 1000,
+            "keyword_ndcg@10": 0.429289,
+            "keyword_recall@10": 0.446703,
+            "keyword_lower_ndcg@10": 0.426786,
+            "keyword_lower_recall@10": 0.442814,
+            "title_queries": 1920,
+            "title_mrr@10": 0.59084,
+            "title_recall@10": 0.739583,
+            "question_queries": 1938,
+            "question_mrr@10": 0.440793,
+            "question_recall@10": 0.601135,
+            "subject_classes": 35,
+            "subject_test_docs": 727,
+            "subject_macro_f1": 0.879784
+          }
+        }
+      }
+    }
+  ]
+}

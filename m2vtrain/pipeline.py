@@ -21,14 +21,21 @@ import pandas as pd
 from model2vec import StaticModel
 
 from m2vtrain.config import RunConfig, save_config
-from m2vtrain.corpus import TokenlearnPool, build_pairs, build_tokenlearn_pool, document_text, keyword_list_pairs
+from m2vtrain.corpus import (
+    TokenlearnPool,
+    build_pairs,
+    build_tokenlearn_pool,
+    document_text,
+    entity_terms,
+    keyword_list_pairs,
+)
 from m2vtrain.data import load_exports, prepare
-from m2vtrain.evaluate import Encoder, evaluate, is_model2vec, load_baseline, tfidf_encoder, with_input_mode
+from m2vtrain.evaluate import Encoder, evaluate, is_model2vec, load_baseline, prompted, tfidf_encoder, with_input_mode
 from m2vtrain.export import write_model_card
 from m2vtrain.fsutil import replace_with_retry
 from m2vtrain.keywords import load_stoplist
 from m2vtrain.lemma import InputMode, transform_inputs
-from m2vtrain.sources import load_keyword_lists, load_synthetic, with_document_columns
+from m2vtrain.sources import load_keyword_lists, load_synthetic, load_wikipedia, with_document_columns
 from m2vtrain.split import assign_folds, split_train_test
 from m2vtrain.status import StatusWriter
 from m2vtrain.targets import encode_with_teacher, load_teacher, reduce_targets
@@ -120,9 +127,11 @@ def _documents(df: pd.DataFrame) -> list[str]:
 
 
 def _load_teacher_encoder(config: RunConfig) -> Encoder:
+    """The teacher as a comparison model, with its query and document prefixes."""
     teacher = load_teacher(config.teacher)
-    prefix, batch_size = config.teacher.document_prefix, config.teacher.batch_size
-    return lambda texts: teacher.encode([prefix + text for text in texts], batch_size=batch_size, normalize_embeddings=True)
+    batch_size = config.teacher.batch_size
+    encode = lambda texts: teacher.encode(list(texts), batch_size=batch_size, normalize_embeddings=True)  # noqa: E731
+    return prompted(encode, config.teacher.query_prefix, config.teacher.document_prefix)
 
 
 def _encoder_loaders(config: RunConfig, model: StaticModel, train_df: pd.DataFrame) -> dict[str, Callable]:
@@ -187,11 +196,13 @@ def _cv_summary(df: pd.DataFrame, folds: list[int], k: int) -> dict:
 
 @dataclass
 class Corpus:
-    """All documents of a run (DOCUMENT_COLUMNS, index 0..n-1) and the terms of its keyword lists."""
+    """All documents of a run (DOCUMENT_COLUMNS, index 0..n-1), the terms of its keyword lists and the extra
+    Wikipedia texts (title, text; None without them), which are training data only."""
 
     documents: pd.DataFrame
     keyword_terms: list[str]
     facts: dict
+    wikipedia: pd.DataFrame | None = None
 
 
 def load_corpus(config: RunConfig) -> Corpus:
@@ -217,7 +228,11 @@ def load_corpus(config: RunConfig) -> Corpus:
     terms = load_keyword_lists(config.keyword_lists, stoplist) if config.keyword_lists.files else []
     if terms:
         facts["keyword_list_terms"] = len(terms)
-    return Corpus(documents=df, keyword_terms=terms, facts=facts)
+    wikipedia = None
+    if config.wikipedia.enabled:
+        wikipedia = load_wikipedia(config.wikipedia, config.seed)
+        facts["wikipedia_texts"] = len(wikipedia)
+    return Corpus(documents=df, keyword_terms=terms, facts=facts, wikipedia=wikipedia)
 
 
 def _chunk_chars(config: RunConfig) -> int | None:
@@ -232,8 +247,24 @@ def _answers(config: RunConfig) -> bool:
     return config.synthetic.use_answers
 
 
-def build_pool(config: RunConfig, df: pd.DataFrame, keyword_terms: list[str]) -> TokenlearnPool:
-    """Tokenlearn texts of `df` (sampled to `tokenlearn.max_texts`) plus the keyword-list terms."""
+def _entity_terms(config: RunConfig, df: pd.DataFrame) -> list:
+    synthetic = config.synthetic
+    if not synthetic.use_entities:
+        return []
+    return entity_terms(df, synthetic.entity_min_docs, synthetic.max_entity_terms)
+
+
+def _wikipedia_texts(config: RunConfig, wikipedia: pd.DataFrame | None) -> list[str]:
+    if wikipedia is None or not config.wikipedia.tokenlearn:
+        return []
+    return wikipedia["text"].tolist()
+
+
+def build_pool(
+    config: RunConfig, df: pd.DataFrame, keyword_terms: list[str], wikipedia: pd.DataFrame | None = None
+) -> TokenlearnPool:
+    """Tokenlearn texts of `df` (sampled to `tokenlearn.max_texts`) plus the keyword-list terms, the entity
+    terms of `df` and the Wikipedia texts, as configured."""
     options = config.keyword_lists
     return build_tokenlearn_pool(
         df,
@@ -245,6 +276,9 @@ def build_pool(config: RunConfig, df: pd.DataFrame, keyword_terms: list[str]) ->
         lowercase_variants=options.lowercase_inputs,
         lemma_variants=options.lemma_inputs,
         metadata=config.synthetic.use_metadata,
+        search_queries=config.synthetic.use_search_queries,
+        entities=_entity_terms(config, df),
+        extra_texts=_wikipedia_texts(config, wikipedia),
     )
 
 
@@ -257,27 +291,56 @@ def _encode_pool(config: RunConfig, pool: TokenlearnPool, writer: StatusWriter) 
     )
 
 
-def _vocabulary_texts(df: pd.DataFrame) -> list[str]:
-    """Texts whose words go into the vocabulary: documents and, where present, full texts and metadata."""
+def _vocabulary_texts(config: RunConfig, df: pd.DataFrame, wikipedia: pd.DataFrame | None = None) -> list[str]:
+    """Texts whose words go into the vocabulary: documents and, where present, full texts and metadata; the
+    search queries and learning objectives when training uses them; Wikipedia texts with
+    `wikipedia.add_to_vocabulary`."""
     texts = _documents(df)
     texts += [text for text in df["fulltext"] if text] if "fulltext" in df else []
     texts += [text for text in df["metadata"] if text] if "metadata" in df else []
+    if config.synthetic.use_search_queries and "search_queries" in df:
+        texts += [query for queries in df["search_queries"] for query in queries]
+    if "objectives" in df:
+        texts += [objective for objectives in df["objectives"] for objective in objectives]
+    if wikipedia is not None and config.wikipedia.add_to_vocabulary:
+        texts += wikipedia["text"].tolist()
     return texts
 
 
-def _all_pairs(config: RunConfig, train_df: pd.DataFrame, keyword_terms: list[str]) -> tuple[list[str], list[str]]:
-    """Document pairs plus keyword-list pairs, capped together at `pairs.max_pairs`."""
+def _vocabulary_keywords(config: RunConfig, df: pd.DataFrame) -> list[list[str]]:
+    """Per document the terms counted as keywords for the vocabulary: its keywords and, with
+    `vocab.include_entities`, its entity names."""
+    if not config.vocab.include_entities or "entities" not in df:
+        return list(df["keywords"])
+    return [list(keywords) + list(entities) for keywords, entities in zip(df["keywords"], df["entities"])]
+
+
+def _all_pairs(
+    config: RunConfig, train_df: pd.DataFrame, keyword_terms: list[str], wikipedia: pd.DataFrame | None = None
+) -> tuple[list[str], list[str]]:
+    """Document pairs plus keyword-list pairs and Wikipedia title -> text pairs, capped together at
+    `pairs.max_pairs`."""
+    synthetic = config.synthetic
+    kinds = dict(
+        questions=_questions(config),
+        answers=_answers(config),
+        search_queries=synthetic.use_search_queries,
+        entities=synthetic.use_entities,
+        metadata=synthetic.use_metadata and synthetic.metadata_pairs,
+    )
     with_terms = bool(keyword_terms) and config.keyword_lists.pairs
-    if not with_terms:  # exactly the pairs of earlier versions for runs without keyword lists
-        return build_pairs(
-            train_df, config.pairs.max_pairs, config.seed, _questions(config), _answers(config)
+    with_wikipedia = wikipedia is not None and config.wikipedia.pairs
+    if not with_terms and not with_wikipedia:  # exactly the pairs of earlier versions for runs without extras
+        return build_pairs(train_df, config.pairs.max_pairs, config.seed, **kinds)
+    anchors, positives = build_pairs(train_df, None, config.seed, **kinds)
+    extra_anchors, extra_positives = [], []
+    if with_terms:
+        extra_anchors, extra_positives = keyword_list_pairs(
+            train_df, keyword_terms, config.keyword_lists.max_docs_per_keyword, config.seed
         )
-    anchors, positives = build_pairs(
-        train_df, None, config.seed, _questions(config), _answers(config)
-    )
-    extra_anchors, extra_positives = keyword_list_pairs(
-        train_df, keyword_terms, config.keyword_lists.max_docs_per_keyword, config.seed
-    )
+    if with_wikipedia:
+        extra_anchors += wikipedia["title"].tolist()
+        extra_positives += wikipedia["text"].tolist()
     pairs = list(zip(anchors + extra_anchors, positives + extra_positives))
     if config.pairs.max_pairs is not None and len(pairs) > config.pairs.max_pairs:
         pairs = random.Random(config.seed).sample(pairs, config.pairs.max_pairs)
@@ -294,6 +357,7 @@ def _fit(
     vectors: np.ndarray | None = None,
     run_dir: Path | None = None,
     base_model: StaticModel | None = None,
+    wikipedia: pd.DataFrame | None = None,
 ) -> tuple[StaticModel, dict]:
     """Vocabulary, distillation, tokenlearn and pair training on `train_df`. Returns the model and run facts.
 
@@ -303,13 +367,13 @@ def _fit(
     """
     mode = InputMode(config.input_mode)
     if base_model is None:
-        model, facts = _distill(config, train_df, keyword_terms, writer, prefix, run_dir)
+        model, facts = _distill(config, train_df, keyword_terms, writer, prefix, run_dir, wikipedia)
     else:
         model, facts = copy.deepcopy(base_model), {}
 
     if config.tokenlearn.enabled:
         if pool is None:
-            pool = build_pool(config, train_df, keyword_terms)
+            pool = build_pool(config, train_df, keyword_terms, wikipedia)
         if vectors is None:
             writer.stage(prefix + STAGE_TARGETS)
             vectors = _encode_pool(config, pool, writer)
@@ -329,7 +393,7 @@ def _fit(
 
     if config.pairs.enabled:
         writer.stage(prefix + STAGE_PAIRS)
-        anchors, positives = _all_pairs(config, train_df, keyword_terms)
+        anchors, positives = _all_pairs(config, train_df, keyword_terms, wikipedia)
         writer.progress(0, 0, f"{len(anchors):,} Paare")
         anchors = transform_inputs(anchors, mode, config.lemma_share, config.seed)
         positives = transform_inputs(positives, mode, config.lemma_share, config.seed + 1)
@@ -345,12 +409,15 @@ def _distill(
     writer: StatusWriter,
     prefix: str = "",
     run_dir: Path | None = None,
+    wikipedia: pd.DataFrame | None = None,
 ) -> tuple[StaticModel, dict]:
     """Build the vocabulary from `df` (and the keyword lists) and distill the teacher with it."""
     facts: dict[str, object] = {}
     writer.stage(prefix + STAGE_VOCAB)
     extra = keyword_terms if config.keyword_lists.add_to_vocabulary else []
-    vocabulary = build_vocabulary(_vocabulary_texts(df), df["keywords"], config.vocab, extra_keywords=extra)
+    vocabulary = build_vocabulary(
+        _vocabulary_texts(config, df, wikipedia), _vocabulary_keywords(config, df), config.vocab, extra_keywords=extra
+    )
     if run_dir is not None:
         (run_dir / "vocabulary.txt").write_text("\n".join(vocabulary) + "\n", encoding="utf-8")
     facts["added_vocabulary"] = len(vocabulary)
@@ -388,7 +455,7 @@ def _train(config: RunConfig, run_dir: Path, model_dir: Path, writer: StatusWrit
     facts: dict[str, object] = {**corpus.facts, "train_documents": len(train_df), "test_documents": len(test_df)}
     logger.info("%d documents: %d train, %d test", len(corpus.documents), len(train_df), len(test_df))
 
-    model, fit_facts = _fit(config, train_df, corpus.keyword_terms, writer, run_dir=run_dir)
+    model, fit_facts = _fit(config, train_df, corpus.keyword_terms, writer, run_dir=run_dir, wikipedia=corpus.wikipedia)
     facts.update(fit_facts)
 
     writer.stage(STAGE_SAVE)
@@ -451,12 +518,12 @@ def _cross_validate(config: RunConfig, run_dir: Path, model_dir: Path | None, wr
 
     pool, vectors = None, None
     if config.tokenlearn.enabled:  # one pool and one teacher pass for all folds and the final model
-        pool = build_pool(config, df, corpus.keyword_terms)
+        pool = build_pool(config, df, corpus.keyword_terms, corpus.wikipedia)
         writer.stage(STAGE_TARGETS)
         vectors = _encode_pool(config, pool, writer)
     shared = None
     if config.cross_validation.shared_vocabulary:
-        shared, shared_facts = _distill(config, df, corpus.keyword_terms, writer, run_dir=run_dir)
+        shared, shared_facts = _distill(config, df, corpus.keyword_terms, writer, run_dir=run_dir, wikipedia=corpus.wikipedia)
         facts.update(shared_facts)
 
     fold_results = []
@@ -465,7 +532,9 @@ def _cross_validate(config: RunConfig, run_dir: Path, model_dir: Path | None, wr
         prefix = f"Fold {fold + 1}/{k}: "
         _seed_everything(config.seed)
         train_df, test_df = df[fold_of != fold], df[fold_of == fold]
-        model, _ = _fit(config, train_df, corpus.keyword_terms, writer, prefix, pool, vectors, base_model=shared)
+        model, _ = _fit(
+            config, train_df, corpus.keyword_terms, writer, prefix, pool, vectors, base_model=shared, wikipedia=corpus.wikipedia
+        )
         model = finalize(model, config.quantize_to, config.vocabulary_quantization)
         writer.stage(prefix + STAGE_EVAL)
         result = _evaluate_all(config, model, train_df, test_df, writer.progress)
@@ -481,7 +550,8 @@ def _cross_validate(config: RunConfig, run_dir: Path, model_dir: Path | None, wr
     if config.cross_validation.final_model and model_dir is not None:
         _seed_everything(config.seed)
         model, fit_facts = _fit(
-            config, df, corpus.keyword_terms, writer, f"{FINAL_PREFIX}: ", pool, vectors, run_dir, base_model=shared
+            config, df, corpus.keyword_terms, writer, f"{FINAL_PREFIX}: ", pool, vectors, run_dir, base_model=shared,
+            wikipedia=corpus.wikipedia,
         )
         facts.update(fit_facts)
         writer.stage(STAGE_SAVE)
