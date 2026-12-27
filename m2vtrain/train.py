@@ -18,13 +18,22 @@ from m2vtrain.targets import TeacherOptions, load_transformer
 class TrainOptions:
     learning_rate: float = 1e-3
     max_epochs: int = -1  # -1: until early stopping
+    # Counted in validation checks, not epochs: model2vec 0.10 validates about 4 times per epoch (every
+    # quarter epoch, at least every 250 steps) and only counts a check as better if the loss drops by 0.001
+    # (absolute). A small, slowly falling loss such as tokenlearn's (~0.17) therefore stops after ~1 epoch
+    # without visible gain; `min_epochs` keeps it training.
     early_stopping_patience: int | None = 5
+    min_epochs: int | None = None  # early stopping cannot end training before this many epochs
     batch_size: int | None = None  # None: model2vec picks one
     device: str = "auto"
 
     def __post_init__(self) -> None:
         if self.max_epochs < 0 and self.early_stopping_patience is None:
             raise ValueError("max_epochs=-1 needs early_stopping_patience, otherwise training never stops.")
+        if self.min_epochs is not None and self.min_epochs < 0:
+            raise ValueError("min_epochs must be >= 0.")
+        if self.min_epochs is not None and self.max_epochs >= 0 and self.min_epochs > self.max_epochs:
+            raise ValueError("min_epochs must not exceed max_epochs.")
 
 
 def skip_duplicate_skeletoken_tokens() -> None:
@@ -152,6 +161,7 @@ def _fit_kwargs(options: TrainOptions, seed: int) -> dict:
         "learning_rate": options.learning_rate,
         "max_epochs": options.max_epochs,
         "early_stopping_patience": options.early_stopping_patience,
+        "min_epochs": options.min_epochs,
         "batch_size": options.batch_size,
         "device": options.device,
     }

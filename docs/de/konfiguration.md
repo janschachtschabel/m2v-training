@@ -90,7 +90,7 @@ Läufe in einem Durchgang; `m2vtrain prepare <config…>` zählt ohne GPU, wie v
 | `vocab.include_entities` | `false` | Entitäten der synthetischen Datensätze zählen wie Keywords (mehr Vokabular) |
 | `input_mode`, `lemma_share` | `mixed`, 0.5 | Eingabe des statischen Modells beim Training: `raw`, `lemma` oder gemischt |
 | `tokenlearn.enabled`, `max_texts` | `true`, `null` | Tokenlearn auf (allen) Texten; bei einer Obergrenze bleibt der Haupttext jedes Dokuments immer drin, der Rest wird gezogen |
-| `tokenlearn.train.*` | Lernrate 1e-3, Early Stopping 5 | `max_epochs`, `learning_rate`, `batch_size`, `device` |
+| `tokenlearn.train.*` | Lernrate 1e-3, Early Stopping 5 | `max_epochs`, `min_epochs`, `early_stopping_patience` (zählt Prüfungen, etwa 4 pro Epoche, Verbesserung ≥ 0,001), `learning_rate`, `batch_size`, `device` |
 | `pairs.enabled`, `max_pairs` | `false`, 500000 | kontrastives Paar-Training und seine Obergrenze (`null`: alle Paare) |
 | `pairs.train.*` | Lernrate 1e-4, Early Stopping 5 | wie oben |
 | `quantize_to` | `float16` | Speicherformat: `float32`, `float16`, `int8` |
