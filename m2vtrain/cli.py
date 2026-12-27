@@ -385,6 +385,30 @@ def _speed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _pair_coverage(args: argparse.Namespace) -> int:
+    import json
+
+    from m2vtrain.coverage import coverage_markdown, pair_coverage
+
+    _console_logging()
+    models = {}
+    for item in args.model or []:
+        label, _, name = item.partition("=")
+        models[label if name else Path(item).name or item] = name or item
+    try:
+        result = pair_coverage(load_config(Path(args.config)), models, args.documents, args.max_per_bucket, args.device)
+    except (ValueError, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    serializable = json.loads(json.dumps(result, default=list))
+    output.write_text(json.dumps(serializable, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(coverage_markdown(result))
+    print(f"Wrote {output}")
+    return 0
+
+
 def _benchmark(args: argparse.Namespace) -> int:
     from m2vtrain.benchmark import run_benchmark
 
@@ -537,6 +561,17 @@ def build_parser() -> argparse.ArgumentParser:
     bench.add_argument("--no-extra", action="store_true", help="only MTEB(deu, v1)")
     bench.add_argument("--batch-size", type=int, default=64)
     bench.set_defaults(handler=_benchmark)
+
+    coverage = commands.add_parser(
+        "pair-coverage", help="which keywords the pair sample holds, and how models find keywords inside and outside it"
+    )
+    coverage.add_argument("config", help="the run's config.json (or the profile it was started from)")
+    coverage.add_argument("--model", action="append", help="LABEL=NAME (Hub id or local folder); repeat")
+    coverage.add_argument("--output", required=True, help="JSON file for the result")
+    coverage.add_argument("--documents", type=int, default=20000, help="training documents to search in")
+    coverage.add_argument("--max-per-bucket", type=int, default=2000, help="keyword queries per group")
+    coverage.add_argument("--device", default=None, help="device for transformer models (e.g. cuda)")
+    coverage.set_defaults(handler=_pair_coverage)
 
     speed = commands.add_parser("speed", help="CPU speed of several models (texts/s, query latency) for the cards")
     speed.add_argument("--model", action="append", required=True, help="LABEL=NAME (Hub id or local folder); repeat")

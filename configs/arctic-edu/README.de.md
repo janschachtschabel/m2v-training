@@ -129,6 +129,20 @@ lassen, wenn sonst nichts die CPU belegt (kein Training, kein MTEB):
   --model all-MiniLM-L6-v2=sentence-transformers/all-MiniLM-L6-v2 --model potion-multilingual-128M=minishlab/potion-multilingual-128M
 ```
 
+## Keyword-Abdeckung der Paar-Stichprobe
+
+`m2vtrain pair-coverage` baut die Paar-Stichprobe eines Laufs exakt nach (gleiche Daten, Aufteilung und Startwert,
+ohne Lehrer), zählt verschiedene Keywords und Keyword-Material-Paare darin nach Häufigkeit (1, 2–5, 6+
+Trainingsmaterialien) und misst je Modell, wie gut ein Keyword seine Materialien unter 20.000 Trainingsmaterialien
+(„Titel. Beschreibung“, ohne Keywords) findet, getrennt nach Keywords in und außerhalb der Stichprobe. Der
+Vergleich mit dem Lehrer zeigt, ob ausgelassene Keywords unter der Stichprobe leiden:
+
+```powershell
+.venv\Scripts\python.exe -m m2vtrain pair-coverage runs\<lauf-512>\config.json --device cuda --output runs\coverage-512.json `
+  --model snowflake-arctic-embed-l-v2.0=Snowflake/snowflake-arctic-embed-l-v2.0 --model m2v-arctic-l-v2-512-de-edu=models\<lauf-512> `
+  --model m2v-arctic-l-v2-1024-de-edu=models\<lauf-1024> --model m2v-arctic-l-v2-256-de-edu=models\<lauf-256>
+```
+
 ## Lehrer-Embeddings weiterverwenden
 
 Die Lehrer-Embeddings bleiben im Store `cache/teacher/store-<schlüssel>/` liegen; nichts im Training löscht sie.

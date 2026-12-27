@@ -79,6 +79,15 @@ of the German STS benchmark, and passages of 8 sentences) on the CPU only: texts
 into the same `results.json` as the MTEB scores, so `write-card --benchmark` adds a speed chart and table. Run it
 when nothing else uses the CPU (no training, no MTEB).
 
+## Keyword coverage of the pair sample
+
+`m2vtrain pair-coverage <config> --model LABEL=NAME ... --output coverage.json [--device cuda]` rebuilds a run's
+pair sample (same data, split and seed, no teacher pass), counts how many distinct keywords and keyword-document
+pairs it holds per frequency (1, 2-5, 6+ training documents), and measures for every model how well a keyword finds
+its own documents among 20,000 training documents ("title. description", no keywords), split into keywords inside
+and outside the sample. Comparing the teacher with the trained models shows whether left-out keywords suffer
+from the sample.
+
 ## Reusing the teacher embeddings
 
 The teacher embeddings stay in `cache/teacher/store-<key>/`; nothing in training deletes them. For other projects,
