@@ -288,10 +288,14 @@ _COLOURS = {"this": "#257de0", "series": "#9cc3f0", "baseline": "#8c8c8c"}
 _TEXT, _MUTED, _GRID = "#191919", "#666666", "#e6e6e6"
 
 
-def regrouped(results: BenchmarkResults, highlight: str, series: Sequence[str] = ()) -> list[dict]:
+def regrouped(
+    results: BenchmarkResults, highlight: str, series: Sequence[str] = (), labels: Sequence[str] | None = None
+) -> list[dict]:
     """The models with `highlight` as "this", the labels in `series` as "series" and the rest as baselines;
-    this model first, then its series in order, then the others in their order."""
-    models = [dict(model) for model in results.models if model["label"] in results.scores]
+    this model first, then its series in order, then the others in their order. Only models with MTEB scores,
+    or with a label in `labels`."""
+    keep = set(results.scores if labels is None else labels)
+    models = [dict(model) for model in results.models if model["label"] in keep]
     for model in models:
         model["group"] = "this" if model["label"] == highlight else "series" if model["label"] in series else "baseline"
     rank = {"this": 0, "series": 1, "baseline": 2}
