@@ -141,6 +141,8 @@
   "evaluate_teacher": true,
   "license": "apache-2.0",
   "card": {
-    "show_data_facts": true
+    "show_data_facts": true,
+    "author": "Jan Schachtschabel",
+    "year": 2026
   }
 }

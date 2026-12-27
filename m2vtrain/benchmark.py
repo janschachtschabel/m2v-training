@@ -271,13 +271,14 @@ def markdown_tables(results: BenchmarkResults, highlight: str | None = None, ser
                                cell(row.get("mean_type")), *[cell(row.get(kind)) for kind in kinds]]) + " |"
         )
     tasks = list(results.tasks)
-    task_head = ["Task", "Type", "Metric", *labels]
+    task_head = ["Task", "Type", "Metric", *labels, "Data license"]
     task_lines = ["| " + " | ".join(task_head) + " |", "|" + "---|" * len(task_head)]
     for task in tasks:
         info = results.tasks[task]
         marker = "" if info.get("in_benchmark") else " ¹"
         values = [cell(results.scores.get(label, {}).get(task)) for label in labels]
-        task_lines.append("| " + " | ".join([f"{task}{marker}", info["type"], info["metric"], *values]) + " |")
+        licence = info.get("license") or "–"
+        task_lines.append("| " + " | ".join([f"{task}{marker}", info["type"], info["metric"], *values, licence]) + " |")
     note = f"¹ German task outside {BENCHMARK}, not part of the averages."
     return "\n".join(lines) + "\n\n" + "\n".join(task_lines) + "\n\n" + note + "\n"
 

@@ -39,7 +39,7 @@ def test_tables_put_this_model_first_and_mark_extra_tasks():
     table = markdown_tables(_results(), highlight="m-512", series=["m-256"])
     rows = [line for line in table.splitlines() if line.startswith("| ")]
     assert rows[1].startswith("| **m-512** | 282.0 | 0.583") and rows[2].startswith("| m-256 |")
-    assert "| WebFAQRetrieval ¹ | Retrieval | nDCG@10 | – | 0.300 | 0.600 |" in table
+    assert "| WebFAQRetrieval ¹ | Retrieval | nDCG@10 | – | 0.300 | 0.600 | – |" in table
     assert [model["group"] for model in regrouped(_results(), "m-512", ["m-256"])] == ["this", "series", "baseline"]
 
 
@@ -48,6 +48,7 @@ def test_model_card_gets_the_benchmark_section_and_chart(tmp_path):
     config = RunConfig.from_dict({"name": "m-512", "synthetic": {"enabled": True}, "pca_dims": 512})
     results = {"model": {"raw": {"keyword_ndcg@10": 0.5}}, "baselines": {}, "test_split": {"fingerprint": "abc"}}
     card = write_model_card(tmp_path, config, results, {}, benchmark=_results()).read_text(encoding="utf-8")
+    assert "## What it is for" in card and "## Usage" in card and "## Credits" in card
     assert "## German benchmarks (MTEB)" in card and "![German MTEB benchmarks](benchmark_de.png)" in card
     assert (tmp_path / "benchmark_de.png").stat().st_size > 10_000
     assert json.loads((tmp_path / "benchmark_results.json").read_text(encoding="utf-8"))["scores"]["m-512"]

@@ -181,6 +181,13 @@ def _write_card(args: argparse.Namespace) -> int:
     if not (model_dir / "model.safetensors").is_file():
         print(f"No model.safetensors in {model_dir}", file=sys.stderr)
         return EXIT_FAILED
+    if args.author or args.year:
+        import dataclasses
+
+        card_options = dataclasses.replace(
+            config.card, author=args.author or config.card.author, year=args.year or config.card.year
+        )
+        config = dataclasses.replace(config, card=card_options)
     renames = dict(item.split("=", 1) for item in (args.rename or []) if "=" in item)
     if config.name in renames:
         import dataclasses
@@ -512,6 +519,8 @@ def build_parser() -> argparse.ArgumentParser:
     card.add_argument("--series", nargs="+", help="run folders of the other models of the same series (same test split)")
     card.add_argument("--benchmark", help="results.json of `m2vtrain benchmark` (labels = published model names)")
     card.add_argument("--rename", nargs="+", help="OLD=NEW: publish runs under other names (this one and the series)")
+    card.add_argument("--author", help="creator named under the title and in the citation")
+    card.add_argument("--year", type=int, help="year shown with the author")
     card.add_argument(
         "--show-data-facts", action="store_true", help="show document, text and pair counts (only for public data)"
     )
