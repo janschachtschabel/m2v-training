@@ -338,7 +338,10 @@ def _synthetic_fields(config: RunConfig) -> list[str]:
     if synthetic.use_entities:
         fields.append("named entities and key terms")
     if synthetic.use_metadata:
-        fields.append("metadata labels (subject, topic, target group, level, content type, educational context)")
+        from m2vtrain.sources import METADATA_FIELDS
+
+        names = ", ".join(name.replace("_", " ") for name, _ in METADATA_FIELDS)
+        fields.append(f"metadata labels ({names})")
     return fields
 
 
@@ -439,6 +442,47 @@ def metrics_table(results: Mapping, series: Mapping[str, Mapping] | None = None)
     return "\n".join([header, separator, *body])
 
 
+def _usage_section(config: RunConfig) -> str:
+    """What the model is for, how to use it, and its limits."""
+    return f"""## What it is for
+
+A small, fast embedding model for German texts about learning and teaching: material titles and descriptions,
+keywords, learner and teacher search queries, curricula topics. It runs on a plain CPU (no GPU, no transformer at
+inference), so it suits search boxes, catalogues and batch jobs over large collections.
+
+- **Semantic search** over educational resources (OER portals, library and course catalogues): queries such as
+  "Bruchrechnung Klasse 6 Arbeitsblatt" or a question find matching materials even without exact word overlap
+- **Keyword and tag search**: a single subject term or keyword finds the materials about it
+- **Similar materials / recommendations**: nearest neighbours of a resource
+- **Duplicate detection, clustering, topic maps** of collections
+- **Features for classification**, e.g. subject, education sector or content type with a linear classifier
+- **First-stage retrieval** for RAG or a reranker, where a transformer would be too slow or too expensive
+
+## Usage
+
+```python
+import numpy as np
+from model2vec import StaticModel
+
+model = StaticModel.from_pretrained("{MODEL_ID_PLACEHOLDER}")
+docs = ["Arbeitsblatt: Brüche kürzen und erweitern", "Experiment zur Photosynthese mit Wasserpflanzen", "Bewerbungstraining für Azubis"]
+doc_vectors = model.encode(docs)
+query_vector = model.encode(["Bruchrechnung 6. Klasse"])[0]
+
+# cosine similarity, best match first
+scores = doc_vectors @ query_vector / (np.linalg.norm(doc_vectors, axis=1) * np.linalg.norm(query_vector))
+print([docs[i] for i in scores.argsort()[::-1]])
+```
+
+No prefixes are needed: queries and documents are embedded the same way. Short texts work best (titles,
+descriptions, queries, passages up to a few hundred words); split long documents into passages.
+
+**Limits.** A static model looks words up instead of reading them in context: it does not see word order,
+negation or sentence structure and is below its transformer teacher on hard semantic matching (see the
+benchmarks). It was trained for German; other languages work only as far as the teacher's vocabulary carries
+them. Most training texts are synthetic, so check results on your own data before relying on them."""
+
+
 def _vocabulary_note(config: RunConfig) -> str:
     vocab = config.vocab
     forms = ["inflected forms"]
@@ -473,20 +517,78 @@ def series_results(results: Mapping, siblings: Sequence[tuple[str, Mapping]]) ->
     return series
 
 
+def _author_line(config: RunConfig) -> str:
+    author = config.card.author.strip()
+    if not author:
+        return ""
+    year = f" ({config.card.year})" if config.card.year else ""
+    return f"\nCreated by **{author}**{year}.\n"
+
+
+def _citation(config: RunConfig) -> str:
+    """A BibTeX entry for the model, when the card names an author."""
+    author = config.card.author.strip()
+    if not author:
+        return ""
+    year = config.card.year
+    key = re.sub(r"[^a-z0-9]+", "", author.split()[-1].lower()) + (str(year) if year else "") + re.sub(r"[^a-z0-9]+", "", config.name.lower())
+    lines = [f"@misc{{{key},", f"  author = {{{author}}},", f"  title = {{{config.name}: a Model2Vec static embedding model for German education content}},"]
+    if year:
+        lines.append(f"  year = {{{year}}},")
+    lines += [f"  url = {{https://huggingface.co/{MODEL_ID_PLACEHOLDER}}},", "}"]
+    body = "\n".join(lines)
+    return f"\n## Citation\n\n```bibtex\n{body}\n```\n"
+
+
+KNOWN_LICENSES = {
+    "Snowflake/snowflake-arctic-embed-l-v2.0": ("Snowflake", "Apache 2.0"),
+    "intfloat/multilingual-e5-small": ("Microsoft (Wang et al.)", "MIT"),
+    "sentence-transformers/all-MiniLM-L6-v2": ("Sentence Transformers", "Apache 2.0"),
+    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2": ("Sentence Transformers", "Apache 2.0"),
+    "ibm-granite/granite-embedding-97m-multilingual-r2": ("IBM", "Apache 2.0"),
+    "minishlab/potion-multilingual-128M": ("MinishLab", "MIT"),
+}
+TEACHER_BASES = {
+    "Snowflake/snowflake-arctic-embed-l-v2.0": "built on [BAAI/bge-m3-retromae](https://huggingface.co/BAAI/bge-m3-retromae) "
+    "and [XLM-RoBERTa](https://huggingface.co/FacebookAI/xlm-roberta-large), whose tokenizer this model uses",
+}
+
+
+def _model_credit(name: str) -> str:
+    link = f"[{name}](https://huggingface.co/{name})" if _is_hub_name(name) else f"`{name}`"
+    known = KNOWN_LICENSES.get(name)
+    return f"{link} by {known[0]} ({known[1]})" if known else link
+
+
 def _credits(config: RunConfig) -> str:
-    """Credits for the software, the teacher and the comparison models."""
+    """Credits for the data, the teacher and its base models, the software and the comparison models."""
     teacher = _public_name(config.teacher.model_name)
-    lines = [
+    lines = []
+    teacher_line = f"- Teacher: {_model_credit(teacher)}"
+    if teacher in TEACHER_BASES:
+        teacher_line += f", {TEACHER_BASES[teacher]}"
+    lines.append(teacher_line)
+    if config.synthetic.enabled:
+        datasets = [name for name in config.synthetic.dataset_names if _is_hub_name(name)]
+        if datasets:
+            linked = ", ".join(f"[{SYNTHETIC_TITLES.get(name, name)}](https://huggingface.co/datasets/{name})" for name in datasets)
+            lines.append(f"- Training data: {linked} by JanSchachtschabel (CC BY 4.0), with the vocabularies and "
+                         "classifications they build on (see *Training data and attribution*)")
+    if config.wikipedia.enabled:
+        lines.append("- Training data: lead sections of the German Wikipedia, its authors (CC BY-SA 4.0), via "
+                     f"[{config.wikipedia.dataset}](https://huggingface.co/datasets/{config.wikipedia.dataset})")
+    lines += [
         "- [Model2Vec](https://github.com/MinishLab/model2vec) by MinishLab (MIT): distillation, tokenlearn and "
         "contrastive training of static embeddings",
-        f"- Teacher: [{teacher}](https://huggingface.co/{teacher})" if _is_hub_name(teacher) else f"- Teacher: `{teacher}`",
-        "- [simplemma](https://github.com/adbar/simplemma) (MIT): German base forms for the noun/base-form input",
+        "- [simplemma](https://github.com/adbar/simplemma) by Adrien Barbaresi (MIT): German base forms for the "
+        "noun/base-form input",
         "- [Sentence Transformers](https://www.sbert.net) (Apache 2.0): teacher and transformer baselines",
+        "- [MTEB](https://github.com/embeddings-benchmark/mteb) (Apache 2.0) and the authors of its German task "
+        "datasets (licenses in the benchmark table), where the card shows benchmarks",
     ]
     baselines = [_public_name(name) for name in config.baseline_models]
     if baselines:
-        linked = ", ".join(f"[{name}](https://huggingface.co/{name})" if _is_hub_name(name) else f"`{name}`" for name in baselines)
-        lines.append(f"- Comparison models: {linked}")
+        lines.append("- Comparison models: " + ", ".join(_model_credit(name) for name in baselines))
     return "## Credits\n\n" + "\n".join(lines) + "\n"
 
 
@@ -509,14 +611,53 @@ from [m2v-training](https://github.com/janschachtschabel/m2v-training).
 """
 
 
+def benchmark_section(model_dir: Path, config: RunConfig, benchmark, series: Sequence[str]) -> str:
+    """German MTEB results: chart (written to `model_dir`/benchmark_de.png), summary and per-task tables."""
+    from m2vtrain.benchmark import BENCHMARK, markdown_tables, panel_chart
+
+    name = config.name
+    sizes = {model["label"]: model.get("size_mb") for model in benchmark.models}
+    size_line = " · ".join(
+        f"{label} {size:,.0f} MB" for label, size in sizes.items() if size is not None and label in benchmark.scores
+    )
+    panel_chart(
+        benchmark, Path(model_dir) / "benchmark_de.png", f"German benchmarks (MTEB) · {name}",
+        f"Same mteb pipeline for every model, higher is better in every panel. Size: {size_line}" if size_line else
+        "Same mteb pipeline for every model, higher is better in every panel.",
+        highlight=name, series=series,
+    )
+    (Path(model_dir) / "benchmark_results.json").write_text(
+        json.dumps(benchmark.to_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    version = benchmark.info.get("mteb_version", "?")
+    return f"""## German benchmarks (MTEB)
+
+Standard German tasks, run with [mteb](https://github.com/embeddings-benchmark/mteb) {version}, so the numbers
+are comparable with the [MTEB leaderboard](https://huggingface.co/spaces/mteb/leaderboard): the full {BENCHMARK}
+benchmark plus WebFAQ (German), MIRACL German with hard negatives and German government services. Comparison
+models run through mteb's reference implementations with the prompts their authors documented (e5
+`query: ` / `passage: `, arctic `query: `), in the precision those load; this model and the other Model2Vec models run as they
+are (no prompts, this one in {config.quantize_to or "float32"}). None of these tasks' data was used in training,
+but the Wikipedia leads used in training overlap in domain with GermanQuAD, GermanDPR and MIRACL.
+
+![German MTEB benchmarks](benchmark_de.png)
+
+{markdown_tables(benchmark, highlight=name, series=series)}
+"""
+
+
 def write_model_card(
     model_dir: Path,
     config: RunConfig,
     results: Mapping,
     facts: Mapping[str, object],
     series: Mapping[str, Mapping] | None = None,
+    benchmark=None,
 ) -> Path:
     """Write README.md (replacing model2vec's generic card) plus the run config and the raw evaluation results.
+
+    `benchmark` (a `m2vtrain.benchmark.BenchmarkResults` with this model under its config name) adds the German
+    MTEB section with a panel chart (benchmark_de.png) and benchmark_results.json.
 
     `facts` are run statistics shown under "Training", e.g. document and vocabulary counts. `series` (name ->
     `model` results by input mode, see `series_results`) adds the other models of the same series to the
@@ -542,17 +683,10 @@ def write_model_card(
 
 A [Model2Vec](https://github.com/MinishLab/model2vec) static embedding model for German education content,
 distilled from `{teacher}` and fine-tuned on German education texts.
-
+{_author_line(config)}
 {data_description(config)}
 
-## Usage
-
-```python
-from model2vec import StaticModel
-
-model = StaticModel.from_pretrained("{MODEL_ID_PLACEHOLDER}")
-embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
-```
+{_usage_section(config)}
 
 {_vocabulary_note(config)}
 
@@ -581,10 +715,12 @@ embeddings = model.encode(["Bruchrechnung für die 6. Klasse", "Photosynthese"])
 """
     if series:
         card += "\nRows named after other models (" + ", ".join(f"`{name}`" for name in series) + ") are the other models of the same series, evaluated on the same test split.\n"
+    if benchmark is not None:
+        card += "\n" + benchmark_section(model_dir, config, benchmark, list(series or ()))
     attribution = attribution_section(config)
     if attribution:
         card += "\n" + attribution
-    card += "\n" + _settings_section(config) + "\n" + _credits(config)
+    card += "\n" + _settings_section(config) + "\n" + _credits(config) + _citation(config)
     path = model_dir / "README.md"
     path.write_text(card, encoding="utf-8")
     (model_dir / "training_config.json").write_text(

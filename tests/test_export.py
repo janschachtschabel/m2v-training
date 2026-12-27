@@ -199,6 +199,10 @@ def test_model_card_lists_the_series_full_settings_and_credits(tmp_path):
     assert "| m-256 | raw | 0.400 |" in card and "same series" in card
     assert "## Full training settings" in card and '"pca_dims": 256' in card
     assert "## Credits" in card and "MinishLab" in card and "multilingual-e5-small" in card
+    assert "Created by" not in card and "## Citation" not in card
+    authored = RunConfig.from_dict({**config.to_dict(), "card": {"author": "Jan Schachtschabel", "year": 2026}})
+    card = write_model_card(tmp_path, authored, results, {}).read_text(encoding="utf-8")
+    assert "Created by **Jan Schachtschabel** (2026)." in card and "author = {Jan Schachtschabel}" in card
     with pytest.raises(ValueError, match="another test split"):
         series_results(results, [("other", {"model": {}, "test_split": {"fingerprint": "zzz"}})])
 

@@ -78,11 +78,14 @@ class CardConfig:
     """What the model card says about the training data.
 
     By default it names only openly licensed sources (the synthetic dataset, "a keyword list") and no document
-    counts; local exports are never described. `data_description` replaces the automatic text.
+    counts; local exports are never described. `data_description` replaces the automatic text. `author` and
+    `year` name the creator of the model (shown under the title and in the citation).
     """
 
     data_description: str = ""
     show_data_facts: bool = False
+    author: str = ""
+    year: int | None = None
 
 
 @dataclass(frozen=True)

@@ -156,7 +156,12 @@ def _evaluate_all(
     test_df: pd.DataFrame,
     progress: Callable,
 ) -> dict:
-    loaders = _encoder_loaders(config, model, train_df)
+    return _evaluate_loaders(config, _encoder_loaders(config, model, train_df), train_df, test_df, progress)
+
+
+def _evaluate_loaders(
+    config: RunConfig, loaders: dict[str, Callable], train_df: pd.DataFrame, test_df: pd.DataFrame, progress: Callable
+) -> dict:
     total = len(loaders) * len(config.eval_modes)
     results: dict = {"model": {}, "baselines": {}}
     done = 0
@@ -624,3 +629,55 @@ def run_pipeline(config: RunConfig, run_dir: Path) -> Path | None:
     logger.info("Run finished in %.0f s", time.perf_counter() - started)
     writer.finish(model_dir)
     return model_dir
+
+
+def reevaluate(run_dir: Path, baselines: list[str] | None = None, model_dir: Path | None = None, redo: bool = False) -> dict:
+    """Evaluate a finished single-split run again, e.g. with another set of comparison models.
+
+    `baselines` replaces the run's `baseline_models` (also in its config.json, so the model card credits them).
+    Encoders already in eval.json are kept unless `redo`; baselines no longer listed are dropped. The old
+    eval.json is kept as eval.previous.json. The split is rebuilt from the config and must match the stored test
+    split fingerprint.
+
+    :raises ValueError: for cross-validation runs or when the rebuilt test split differs from the stored one.
+    """
+    import dataclasses
+
+    from m2vtrain.config import load_config
+
+    run_dir = Path(run_dir)
+    config = load_config(run_dir / "config.json")
+    if is_cross_validation(config):
+        raise ValueError("Re-evaluation supports single-split runs only.")
+    if baselines is not None:
+        config = dataclasses.replace(config, baseline_models=tuple(baselines))
+    _check_baselines(config)
+    old = json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))
+    model_dir = Path(model_dir) if model_dir else model_dir_for(config, run_dir)
+    model = StaticModel.from_pretrained(str(model_dir))
+
+    corpus = load_corpus(config)
+    train_df, test_df = split_train_test(corpus.documents, config.test_fraction, config.seed)
+    split = _split_summary(test_df)
+    stored = (old.get("test_split") or {}).get("fingerprint")
+    if stored and stored != split["fingerprint"]:
+        raise ValueError(f"The rebuilt test split ({split['fingerprint']}) differs from the run's ({stored}).")
+
+    keep = set() if redo else {name for name in old.get("baselines", {})} | ({"model"} if old.get("model") else set())
+    loaders = {name: load for name, load in _encoder_loaders(config, model, train_df).items() if name not in keep}
+    logger.info("Evaluating %s (kept from eval.json: %s)", ", ".join(loaders) or "nothing", ", ".join(sorted(keep)) or "none")
+    fresh = _evaluate_loaders(config, loaders, train_df, test_df, lambda *args: None)
+
+    wanted = set(config.baseline_models) | {"tfidf"} | ({"teacher"} if config.evaluate_teacher else set())
+    results = dict(old)
+    results["model"] = fresh["model"] or old.get("model", {})
+    results["baselines"] = {
+        name: metrics
+        for name, metrics in {**old.get("baselines", {}), **fresh["baselines"]}.items()
+        if name in wanted
+    }
+    results.update(test_split=split, eval_options=asdict(config.eval))
+    _write_json(run_dir / "eval.previous.json", old)
+    _write_json(run_dir / "eval.json", results)
+    save_config(config, run_dir / "config.json")
+    return results

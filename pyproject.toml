@@ -21,6 +21,7 @@ m2vtrain = "m2vtrain.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+bench = ["mteb>=2.28", "matplotlib>=3.8"]
 
 [tool.setuptools.packages.find]
 include = ["m2vtrain*"]

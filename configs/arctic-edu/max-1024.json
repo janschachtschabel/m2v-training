@@ -134,15 +134,15 @@
   ],
   "baseline_models": [
     "intfloat/multilingual-e5-small",
-    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-    "minishlab/potion-multilingual-128M",
-    "JanSchachtschabel/m2v-gte-256-edu",
-    "JanSchachtschabel/m2v-gte-256-edu-v2",
-    "JanSchachtschabel/m2v-qwen3-4b-256-edu"
+    "sentence-transformers/all-MiniLM-L6-v2",
+    "ibm-granite/granite-embedding-97m-multilingual-r2",
+    "minishlab/potion-multilingual-128M"
   ],
   "evaluate_teacher": true,
   "license": "apache-2.0",
   "card": {
-    "show_data_facts": true
+    "show_data_facts": true,
+    "author": "Jan Schachtschabel",
+    "year": 2026
   }
 }
