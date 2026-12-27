@@ -109,7 +109,8 @@ abgebrochener Lauf setzt fort. Die Karte bekommt daraus eine Grafik mit neun Pan
   --model all-MiniLM-L6-v2=sentence-transformers/all-MiniLM-L6-v2 --model potion-multilingual-128M=minishlab/potion-multilingual-128M
 .venv\Scripts\python.exe -m m2vtrain write-card runs\<lauf-512> --series runs\<lauf-256> runs\<lauf-1024> `
   --benchmark runs\mteb-de\results.json --rename m2v-arctic-512-edu=m2v-arctic-l-v2-512-de-edu `
-  m2v-arctic-256-edu=m2v-arctic-l-v2-256-de-edu m2v-arctic-1024-edu=m2v-arctic-l-v2-1024-de-edu
+  m2v-arctic-256-edu=m2v-arctic-l-v2-256-de-edu m2v-arctic-1024-edu=m2v-arctic-l-v2-1024-de-edu `
+  --author "Jan Schachtschabel" --year 2026
 ```
 
 ## Lehrer-Embeddings weiterverwenden
