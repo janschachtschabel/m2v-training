@@ -349,16 +349,47 @@ def _reevaluate(args: argparse.Namespace) -> int:
     return 0
 
 
-def _benchmark(args: argparse.Namespace) -> int:
-    from m2vtrain.benchmark import BenchmarkModel, model_size_mb, run_benchmark
+def _parse_models(items):
+    from m2vtrain.benchmark import BenchmarkModel, model_size_mb
 
-    _console_logging()
     models = []
-    for item in args.model:
+    for item in items:
         label, _, name = item.partition("=")
         if not name:
             label, name = Path(item).name or item, item
         models.append(BenchmarkModel(label=label, name=name, size_mb=model_size_mb(name)))
+    return models
+
+
+def _speed(args: argparse.Namespace) -> int:
+    from m2vtrain.speed import SpeedOptions, german_texts, run_speed
+
+    options = SpeedOptions(
+        threads=tuple(args.threads), batch_size=args.batch_size, max_seconds=args.max_seconds,
+        short_texts=args.short_texts, passages=args.passages, queries=args.queries,
+    )
+    try:
+        texts = german_texts(Path(args.texts) if args.texts else None)
+        results = run_speed(_parse_models(args.model), Path(args.output), texts, options)
+    except (ImportError, ValueError, OSError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    measured = results.info["speed"]["models"]
+    many = str(options.threads[-1])
+    for label, values in measured.items():
+        row = values["threads"].get(many)
+        if row:
+            print(f"{label}: {row['short']['texts_per_s']:,.0f} short texts/s, {row['passages']['texts_per_s']:,.0f} passages/s, "
+                  f"{row['query']['median_ms']:.2f} ms/query ({many} threads)")
+    print(f"Wrote {Path(args.output) / 'results.json'}")
+    return 0
+
+
+def _benchmark(args: argparse.Namespace) -> int:
+    from m2vtrain.benchmark import run_benchmark
+
+    _console_logging()
+    models = _parse_models(args.model)
     try:
         results = run_benchmark(models, Path(args.output), args.tasks or None, extra=not args.no_extra, batch_size=args.batch_size)
     except ImportError as error:
@@ -506,6 +537,18 @@ def build_parser() -> argparse.ArgumentParser:
     bench.add_argument("--no-extra", action="store_true", help="only MTEB(deu, v1)")
     bench.add_argument("--batch-size", type=int, default=64)
     bench.set_defaults(handler=_benchmark)
+
+    speed = commands.add_parser("speed", help="CPU speed of several models (texts/s, query latency) for the cards")
+    speed.add_argument("--model", action="append", required=True, help="LABEL=NAME (Hub id or local folder); repeat")
+    speed.add_argument("--output", required=True, help="folder of results.json (same as for `benchmark`)")
+    speed.add_argument("--texts", help="text file, one text per line (default: sentences of the German STS benchmark)")
+    speed.add_argument("--threads", nargs="+", type=int, default=[1, 8], help="thread counts (default: 1 8)")
+    speed.add_argument("--batch-size", type=int, default=64)
+    speed.add_argument("--max-seconds", type=float, default=60.0, help="time limit per measurement")
+    speed.add_argument("--short-texts", type=int, default=2000)
+    speed.add_argument("--passages", type=int, default=500)
+    speed.add_argument("--queries", type=int, default=200)
+    speed.set_defaults(handler=_speed)
 
     compare = commands.add_parser("compare", help="print a Markdown table comparing finished runs")
     compare.add_argument("runs", nargs="*", help="run folders (default: all folders in runs/)")

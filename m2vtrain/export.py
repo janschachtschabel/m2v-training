@@ -612,7 +612,21 @@ from [m2v-training](https://github.com/janschachtschabel/m2v-training).
 
 
 def benchmark_section(model_dir: Path, config: RunConfig, benchmark, series: Sequence[str]) -> str:
-    """German MTEB results: chart (written to `model_dir`/benchmark_de.png), summary and per-task tables."""
+    """German MTEB results (chart written to `model_dir`/benchmark_de.png, summary and per-task tables) and, when
+    measured, the CPU speed comparison (speed_cpu.png and a table)."""
+    model_dir = Path(model_dir)
+    (model_dir / "benchmark_results.json").write_text(
+        json.dumps(benchmark.to_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    parts = []
+    if benchmark.scores.get(config.name):
+        parts.append(_mteb_section(model_dir, config, benchmark, series))
+    if benchmark.info.get("speed", {}).get("models", {}).get(config.name):
+        parts.append(_speed_section(model_dir, config, benchmark, series))
+    return "\n".join(parts)
+
+
+def _mteb_section(model_dir: Path, config: RunConfig, benchmark, series: Sequence[str]) -> str:
     from m2vtrain.benchmark import BENCHMARK, markdown_tables, panel_chart
 
     name = config.name
@@ -621,13 +635,10 @@ def benchmark_section(model_dir: Path, config: RunConfig, benchmark, series: Seq
         f"{label} {size:,.0f} MB" for label, size in sizes.items() if size is not None and label in benchmark.scores
     )
     panel_chart(
-        benchmark, Path(model_dir) / "benchmark_de.png", f"German benchmarks (MTEB) · {name}",
+        benchmark, model_dir / "benchmark_de.png", f"German benchmarks (MTEB) · {name}",
         f"Same mteb pipeline for every model, higher is better in every panel. Size: {size_line}" if size_line else
         "Same mteb pipeline for every model, higher is better in every panel.",
         highlight=name, series=series,
-    )
-    (Path(model_dir) / "benchmark_results.json").write_text(
-        json.dumps(benchmark.to_json(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     version = benchmark.info.get("mteb_version", "?")
     return f"""## German benchmarks (MTEB)
@@ -643,6 +654,33 @@ but the Wikipedia leads used in training overlap in domain with GermanQuAD, Germ
 ![German MTEB benchmarks](benchmark_de.png)
 
 {markdown_tables(benchmark, highlight=name, series=series)}
+"""
+
+
+def _speed_section(model_dir: Path, config: RunConfig, benchmark, series: Sequence[str]) -> str:
+    from m2vtrain.speed import speed_chart, speed_table
+
+    name = config.name
+    speed = benchmark.info["speed"]
+    options, machine = speed["options"], speed.get("machine", {})
+    speed_chart(benchmark, model_dir / "speed_cpu.png", f"CPU speed · {name}", highlight=name, series=series)
+    cores = f", {machine['logical_cores']} logical cores" if machine.get("logical_cores") else ""
+    return f"""## Speed on the CPU
+
+Static embeddings need no transformer at inference: a text is tokenized and its token vectors are averaged. On
+a plain CPU this makes the model many times faster than transformer embedders (numbers below), which matters where many
+texts are embedded or many embedding models run side by side without a GPU.
+
+Measured on {machine.get("cpu", "one machine")}{cores}, all models on the same German texts (sentences of the
+German STS benchmark, {options["mean_short_chars"]:.0f} characters on average; passages = {options["passage_sentences"]}
+sentences each), CPU only, batch size {options["batch_size"]}, {" and ".join(map(str, options["threads"]))} threads.
+Transformers run in float32 through Sentence Transformers, Model2Vec models through `model2vec`. Query latency =
+one text at a time. Each measurement ran for at most {options["max_seconds"]:.0f} seconds; nothing else ran on
+the machine.
+
+![CPU speed](speed_cpu.png)
+
+{speed_table(benchmark, highlight=name, series=series)}
 """
 
 

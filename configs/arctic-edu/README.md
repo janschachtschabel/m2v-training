@@ -71,6 +71,14 @@ GermanGovService through `mteb`, so the scores compare with the MTEB leaderboard
 `write-card <run> --benchmark <folder>/results.json` adds a nine-panel chart and the tables to the card;
 `--rename OLD=NEW ...` publishes the runs under their final names (`m2v-arctic-l-v2-{256,512,1024}-de-edu`).
 
+## CPU speed
+
+`m2vtrain speed --output <folder> --model LABEL=NAME ...` measures every model on the same German texts (sentences
+of the German STS benchmark, and passages of 8 sentences) on the CPU only: texts per second with 1 and 8 threads
+(`--threads`), and the latency of one query. Each measurement stops after 60 s (`--max-seconds`). The numbers go
+into the same `results.json` as the MTEB scores, so `write-card --benchmark` adds a speed chart and table. Run it
+when nothing else uses the CPU (no training, no MTEB).
+
 ## Reusing the teacher embeddings
 
 The teacher embeddings stay in `cache/teacher/store-<key>/`; nothing in training deletes them. For other projects,

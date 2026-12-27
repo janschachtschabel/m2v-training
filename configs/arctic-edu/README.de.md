@@ -113,6 +113,22 @@ abgebrochener Lauf setzt fort. Die Karte bekommt daraus eine Grafik mit neun Pan
   --author "Jan Schachtschabel" --year 2026
 ```
 
+## Geschwindigkeit auf der CPU
+
+`m2vtrain speed` misst alle Modelle auf denselben deutschen Texten (Sätze des German STS Benchmark und Passagen aus
+je 8 Sätzen), nur auf der CPU: Texte pro Sekunde mit 1 und 8 Threads (`--threads`) und die Latenz einer einzelnen
+Anfrage. Jede Messung endet nach 60 s (`--max-seconds`). Die Werte landen in derselben `results.json` wie die
+MTEB-Ergebnisse; `write-card --benchmark` bekommt dadurch eine Geschwindigkeitsgrafik und -tabelle. Nur laufen
+lassen, wenn sonst nichts die CPU belegt (kein Training, kein MTEB):
+
+```powershell
+.venv\Scripts\python.exe -m m2vtrain speed --output runs\mteb-de `
+  --model m2v-arctic-l-v2-512-de-edu=models\<lauf-512> --model m2v-arctic-l-v2-256-de-edu=models\<lauf-256> `
+  --model m2v-arctic-l-v2-1024-de-edu=models\<lauf-1024> --model snowflake-arctic-embed-l-v2.0=Snowflake/snowflake-arctic-embed-l-v2.0 `
+  --model granite-97m-r2=ibm-granite/granite-embedding-97m-multilingual-r2 --model multilingual-e5-small=intfloat/multilingual-e5-small `
+  --model all-MiniLM-L6-v2=sentence-transformers/all-MiniLM-L6-v2 --model potion-multilingual-128M=minishlab/potion-multilingual-128M
+```
+
 ## Lehrer-Embeddings weiterverwenden
 
 Die Lehrer-Embeddings bleiben im Store `cache/teacher/store-<schlüssel>/` liegen; nichts im Training löscht sie.
