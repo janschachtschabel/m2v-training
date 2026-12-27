@@ -12,7 +12,7 @@ import logging
 import random
 import shutil
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -631,15 +631,28 @@ def run_pipeline(config: RunConfig, run_dir: Path) -> Path | None:
     return model_dir
 
 
-def reevaluate(run_dir: Path, baselines: list[str] | None = None, model_dir: Path | None = None, redo: bool = False) -> dict:
-    """Evaluate a finished single-split run again, e.g. with another set of comparison models.
+def reevaluate(
+    run_dir: Path,
+    baselines: list[str] | None = None,
+    model_dir: Path | None = None,
+    redo: bool = False,
+    baselines_from: Path | None = None,
+    only: Sequence[str] | None = None,
+) -> dict:
+    """Evaluate a single-split run again, e.g. with another set of comparison models, or for the first time
+    when the run was stopped after saving its model (no eval.json yet).
 
     `baselines` replaces the run's `baseline_models` (also in its config.json, so the model card credits them).
     Encoders already in eval.json are kept unless `redo`; baselines no longer listed are dropped. The old
     eval.json is kept as eval.previous.json. The split is rebuilt from the config and must match the stored test
     split fingerprint.
 
-    :raises ValueError: for cross-validation runs or when the rebuilt test split differs from the stored one.
+    `baselines_from` (another run's eval.json on the same test split) supplies comparison results that are not
+    there yet, so a run stopped after saving needs only its own model evaluated, e.g. on the CPU. `only` limits
+    the evaluation to these encoder names ("model", "tfidf", "teacher" or a baseline id). Without eval.json the
+    run statistics for the card are rebuilt from the data and the saved model.
+
+    :raises ValueError: for cross-validation runs or when a test split fingerprint differs from the rebuilt one.
     """
     import dataclasses
 
@@ -652,7 +665,8 @@ def reevaluate(run_dir: Path, baselines: list[str] | None = None, model_dir: Pat
     if baselines is not None:
         config = dataclasses.replace(config, baseline_models=tuple(baselines))
     _check_baselines(config)
-    old = json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))
+    eval_path = run_dir / "eval.json"
+    old = json.loads(eval_path.read_text(encoding="utf-8")) if eval_path.is_file() else {}
     model_dir = Path(model_dir) if model_dir else model_dir_for(config, run_dir)
     model = StaticModel.from_pretrained(str(model_dir))
 
@@ -662,9 +676,19 @@ def reevaluate(run_dir: Path, baselines: list[str] | None = None, model_dir: Pat
     stored = (old.get("test_split") or {}).get("fingerprint")
     if stored and stored != split["fingerprint"]:
         raise ValueError(f"The rebuilt test split ({split['fingerprint']}) differs from the run's ({stored}).")
+    if baselines_from is not None:
+        other = json.loads(Path(baselines_from).read_text(encoding="utf-8"))
+        theirs = (other.get("test_split") or {}).get("fingerprint")
+        if theirs != split["fingerprint"]:
+            raise ValueError(f"{baselines_from} was evaluated on another test split ({theirs}, this run: {split['fingerprint']}).")
+        old["baselines"] = {**other.get("baselines", {}), **old.get("baselines", {})}
+    if "facts" not in old:
+        old["facts"] = _rebuild_facts(config, run_dir, model, corpus, train_df, test_df)
 
     keep = set() if redo else {name for name in old.get("baselines", {})} | ({"model"} if old.get("model") else set())
     loaders = {name: load for name, load in _encoder_loaders(config, model, train_df).items() if name not in keep}
+    if only is not None:
+        loaders = {name: load for name, load in loaders.items() if name in set(only)}
     logger.info("Evaluating %s (kept from eval.json: %s)", ", ".join(loaders) or "nothing", ", ".join(sorted(keep)) or "none")
     fresh = _evaluate_loaders(config, loaders, train_df, test_df, lambda *args: None)
 
@@ -677,7 +701,26 @@ def reevaluate(run_dir: Path, baselines: list[str] | None = None, model_dir: Pat
         if name in wanted
     }
     results.update(test_split=split, eval_options=asdict(config.eval))
-    _write_json(run_dir / "eval.previous.json", old)
-    _write_json(run_dir / "eval.json", results)
+    if eval_path.is_file():
+        _write_json(run_dir / "eval.previous.json", json.loads(eval_path.read_text(encoding="utf-8")))
+    _write_json(eval_path, results)
     save_config(config, run_dir / "config.json")
     return results
+
+
+def _rebuild_facts(config: RunConfig, run_dir: Path, model: StaticModel, corpus, train_df, test_df) -> dict:
+    """The run statistics `run` records while training, rebuilt from the data and the saved model (for runs
+    stopped after saving). Counts only: nothing is trained or embedded."""
+    facts: dict[str, object] = {**corpus.facts, "train_documents": len(train_df), "test_documents": len(test_df)}
+    vocabulary = Path(run_dir) / "vocabulary.txt"
+    if vocabulary.is_file():
+        facts["added_vocabulary"] = sum(1 for line in vocabulary.read_text(encoding="utf-8").splitlines() if line)
+    facts["tokens"] = len(model.tokens)
+    if config.tokenlearn.enabled:
+        pool = build_pool(config, train_df, corpus.keyword_terms, corpus.wikipedia)
+        facts["tokenlearn_texts"] = len(pool.select(set(train_df.index)))
+        del pool
+    if config.pairs.enabled:
+        anchors, _ = _all_pairs(config, train_df, corpus.keyword_terms, corpus.wikipedia)
+        facts["pairs"] = len(anchors)
+    return facts

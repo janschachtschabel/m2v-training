@@ -558,3 +558,25 @@ def test_reevaluate_adds_new_comparison_models_and_keeps_the_rest(tiny_teacher, 
     assert main(["reevaluate", str(run_dir), "--baselines"]) == 0
     assert set(json.loads((run_dir / "eval.json").read_text(encoding="utf-8"))["baselines"]) == {"tfidf"}
     assert "Wrote" in capsys.readouterr().out
+
+
+def test_reevaluate_finishes_a_run_stopped_after_saving(tiny_teacher, small_export, tmp_path):
+    from m2vtrain.pipeline import model_dir_for, reevaluate
+
+    config = _config(tiny_teacher, small_export, tmp_path, baseline_models=[tiny_teacher])
+    finished = tmp_path / "runs" / "done"
+    run_pipeline(config, finished)
+    reference = json.loads((finished / "eval.json").read_text(encoding="utf-8"))
+
+    stopped = tmp_path / "runs" / "stopped"
+    run_pipeline(config, stopped)
+    (stopped / "eval.json").unlink()  # as if the run had been stopped right after saving its model
+    model_dir = model_dir_for(config, stopped)
+
+    # First the model alone (on the CPU), then the comparison results from the finished run.
+    results = reevaluate(stopped, model_dir=model_dir, only=["model"])
+    assert results["model"] == reference["model"] and results["baselines"] == {}
+    assert results["facts"] == reference["facts"]
+    results = reevaluate(stopped, model_dir=model_dir, baselines_from=finished / "eval.json", only=[])
+    assert results["baselines"] == reference["baselines"] and results["model"] == reference["model"]
+    assert not (stopped / "eval.previous.json").read_text(encoding="utf-8").count('"tfidf"')

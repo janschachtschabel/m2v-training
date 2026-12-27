@@ -340,7 +340,10 @@ def _reevaluate(args: argparse.Namespace) -> int:
         if model_dir is None:
             stored = json.loads((run_dir / "status.json").read_text(encoding="utf-8")).get("model_dir") or ""
             model_dir = Path(stored) if stored else model_dir_for(config, run_dir)
-        results = reevaluate(run_dir, args.baselines, model_dir=model_dir, redo=args.redo)
+        results = reevaluate(
+            run_dir, args.baselines, model_dir=model_dir, redo=args.redo,
+            baselines_from=Path(args.baselines_from) if args.baselines_from else None, only=args.only,
+        )
     except (OSError, ValueError) as error:
         print(f"Could not re-evaluate the run: {error}", file=sys.stderr)
         return EXIT_FAILED
@@ -550,6 +553,8 @@ def build_parser() -> argparse.ArgumentParser:
     reeval.add_argument("--baselines", nargs="*", default=None, help="replaces the run's baseline_models (none: keep)")
     reeval.add_argument("--model-dir", default=None)
     reeval.add_argument("--redo", action="store_true", help="also evaluate the model and kept baselines again")
+    reeval.add_argument("--baselines-from", help="another run's eval.json (same test split): take comparison results from it")
+    reeval.add_argument("--only", nargs="+", help="evaluate only these encoders: model, tfidf, teacher or baseline ids")
     reeval.set_defaults(handler=_reevaluate)
 
     bench = commands.add_parser(
