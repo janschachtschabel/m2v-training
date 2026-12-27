@@ -89,7 +89,7 @@ versions (`<hash>.npy`) are still read.
 | `vocab.include_entities` | `false` | entities of the synthetic datasets count as keywords (more vocabulary) |
 | `input_mode`, `lemma_share` | `mixed`, 0.5 | static model input during training: `raw`, `lemma` or a mix |
 | `tokenlearn.enabled`, `max_texts` | `true`, `null` | tokenlearn on (all) texts; with a cap every document keeps its main text, the rest is sampled |
-| `tokenlearn.train.*` | lr 1e-3, early stopping 5 | `max_epochs`, `learning_rate`, `batch_size`, `device` |
+| `tokenlearn.train.*` | lr 1e-3, early stopping 5 | `max_epochs`, `min_epochs`, `early_stopping_patience` (counted in validation checks, about 4 per epoch, improvement ≥ 0.001), `learning_rate`, `batch_size`, `device` |
 | `pairs.enabled`, `max_pairs` | `false`, 500000 | contrastive pair training and its cap (`null`: all pairs) |
 | `pairs.train.*` | lr 1e-4, early stopping 5 | as above |
 | `quantize_to` | `float16` | stored precision: `float32`, `float16`, `int8` |

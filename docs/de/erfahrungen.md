@@ -28,6 +28,10 @@ Ergebnissen auf dem synthetischen Datensatz.
 
 - Tokenlearn stoppte nach etwa 23 Epochen (Early Stopping); das Paar-Training verbesserte sich langsam weiter, war
   aber nach etwa 35 Epochen flach. Die GPU-Konfigurationen begrenzen es deshalb auf 35 (`pairs.train.max_epochs`).
+- **Early Stopping zählt Prüfungen, nicht Epochen** (model2vec 0.10: etwa 4 Prüfungen pro Epoche, eine Prüfung
+  zählt nur als besser, wenn der Loss um mindestens 0,001 fällt). In der Arctic-Serie (2026-12) stoppte Tokenlearn
+  nach 3 Epochen, obwohl der Loss (~0,17) noch langsam fiel (0,175 → 0,170). Mit `tokenlearn.train.min_epochs`
+  trainiert es länger; das Paar-Training (Loss ~1,1) ist nicht betroffen.
 - Die Lehrer-Embeddings sind der teure Schritt. Auf der Laptop-CPU schaffte der gte-Lehrer etwa 7–10 Texte pro
   Sekunde; ein voller Lauf dauerte fast einen Tag. Eine GPU ändert das um ein bis zwei Größenordnungen.
 - Einzelne sehr lange Eingabetexte ließen dem Lehrer bei

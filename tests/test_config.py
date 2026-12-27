@@ -78,3 +78,16 @@ def test_every_shipped_config_is_valid():
     assert len(configs) >= 5
     for path in configs:
         load_config(path)  # raises on unknown keys or invalid values
+
+
+def test_min_epochs_reaches_model2vec_and_is_checked():
+    import pytest
+
+    from m2vtrain.train import TrainOptions, _fit_kwargs
+
+    config = RunConfig.from_dict({"name": "x", "data_files": ["a.csv"], "tokenlearn": {"train": {"min_epochs": 8}}})
+    assert config.tokenlearn.train.min_epochs == 8
+    assert _fit_kwargs(config.tokenlearn.train, 42)["min_epochs"] == 8
+    assert _fit_kwargs(TrainOptions(), 42)["min_epochs"] is None
+    with pytest.raises(ValueError):
+        TrainOptions(max_epochs=5, min_epochs=6)

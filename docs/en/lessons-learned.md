@@ -24,6 +24,10 @@ card and refer to that model's own test set; they are **not comparable** with re
 
 - Tokenlearn stopped early after about 23 epochs; pair training kept improving slowly but was flat after about
   35 epochs, so the GPU configs cap it at 35 (`pairs.train.max_epochs`).
+- **Early stopping counts validation checks, not epochs** (model2vec 0.10: about 4 checks per epoch, a check
+  only counts as better if the loss drops by at least 0.001). In the arctic series (2026-12) tokenlearn stopped
+  after 3 epochs while its loss (~0.17) still fell slowly (0.175 → 0.170). Set `tokenlearn.train.min_epochs`
+  to train longer; pair training (loss ~1.1) is not affected.
 - The teacher embeddings are the expensive step. On the laptop CPU the gte teacher managed about 7–10 texts per
   second; a full run took most of a day. A GPU changes this by one to two orders of magnitude.
 - A few very long input texts made the teacher run out of memory
