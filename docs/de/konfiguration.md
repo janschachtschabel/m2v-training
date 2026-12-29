@@ -122,6 +122,21 @@ Arbeitsspeicher belegen Tabellenkopien, Checkpoint und Zustände dort etwa 20 By
 20 GB statt 8 GB), zusätzlich zu Texten und Lehrer-Vektoren.
 `scripts/experiments/sparse_memory.py` misst Speicher und Geschwindigkeit auf der GPU mit synthetischen Daten.
 
+Gemessen mit diesem Skript auf einer RTX 5060 Ti (16 GB, Dez. 2026; synthetische Texte, Batch 512, 67 Tokens
+pro Text; Spitze laut `torch.cuda.max_memory_allocated`, Schritte pro Sekunde):
+
+| Tokens × Dim. | normal | `sparse_embeddings` | + `optimizer_states_on_cpu` |
+|---|---:|---:|---:|
+| 1 Mio. × 512 | 12,4 GB · 4,6/s | 6,3 GB · 10,3/s | 2,2 GB · 8,5/s |
+| 2 Mio. × 512 | – | 12,5 GB · 8,0/s | 4,3 GB · 8,3/s |
+| 600.000 × 1024 | 14,8 GB · 5,1/s | 7,6 GB · 13,9/s | 2,7 GB · 7,2/s |
+| 1 Mio. × 1024 | – | 12,5 GB · 8,0/s | 4,3 GB · 5,9/s |
+
+Sparse ist also nicht nur kleiner, sondern auch 2–3× schneller, weil Adam nicht mehr in jedem Schritt die ganze
+Tabelle anfasst. Mit den Zuständen im Arbeitsspeicher kostet jeder Schritt etwas Kopierzeit, ist aber immer
+noch schneller als normal. Die Schätzung liegt meist etwas über der Messung, nur bei normalem Training mit 1024
+Dimensionen knapp darunter (14,5 statt 14,8 GB).
+
 Lazy Adam ist für jede Zeile, die im Schritt vorkommt, genau Adam. Eine Zeile, die nicht vorkommt, bleibt
 stehen, wo normales Adam sie mit dem abklingenden Momentum noch etwas weiterschiebt. Kommt jedes Token in
 jedem Batch vor, ist das Ergebnis mit dem normalen Training identisch (getestet); sonst liegt es sehr nahe

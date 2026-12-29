@@ -120,6 +120,21 @@ copies, checkpoint and states take about 20 bytes per value there (normal: 8; 2 
 on top of texts and teacher vectors. `scripts/experiments/sparse_memory.py` measures memory
 and speed on the GPU with synthetic data.
 
+Measured with that script on an RTX 5060 Ti (16 GB, Dec 2026; synthetic texts, batch 512, 67 tokens per text;
+peak from `torch.cuda.max_memory_allocated`, steps per second):
+
+| tokens × dims | normal | `sparse_embeddings` | + `optimizer_states_on_cpu` |
+|---|---:|---:|---:|
+| 1 M × 512 | 12.4 GB · 4.6/s | 6.3 GB · 10.3/s | 2.2 GB · 8.5/s |
+| 2 M × 512 | – | 12.5 GB · 8.0/s | 4.3 GB · 8.3/s |
+| 600k × 1024 | 14.8 GB · 5.1/s | 7.6 GB · 13.9/s | 2.7 GB · 7.2/s |
+| 1 M × 1024 | – | 12.5 GB · 8.0/s | 4.3 GB · 5.9/s |
+
+So sparse is not only smaller but also 2-3× faster, because Adam no longer touches the whole table every step.
+With the states in main memory each step pays some copying time but is still faster than normal training. The
+estimate is mostly a bit above the measurement, only for normal training at 1024 dims slightly below (14.5 vs.
+14.8 GB).
+
 Lazy Adam is exactly Adam for every row that occurs in a step. A row that does not occur stays where it is,
 where normal Adam still moves it a little with its decaying momentum. If every token occurs in every batch the
 result is identical to normal training (tested); otherwise it is very close (CPU check: cosine 0.961 instead of
