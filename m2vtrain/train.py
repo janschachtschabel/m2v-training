@@ -171,6 +171,26 @@ def _unit(vectors: np.ndarray) -> np.ndarray:
     return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
 
 
+_ALIGN_CHUNK_ROWS = 200_000
+
+
+def _cross_covariance(
+    model: StaticModel, texts: Sequence[str], targets: np.ndarray, chunk_rows: int = _ALIGN_CHUNK_ROWS
+) -> np.ndarray:
+    """Sum of unit(model vector) x unit(target) outer products, computed in chunks of texts.
+
+    Encoding and normalizing all texts at once holds several full-size float32 copies (encodings, their
+    normalized copy, the normalized targets and the temporaries of the norms): about 150 GB for 15 million
+    texts at 512 dimensions. Per chunk only one chunk of each is alive; the result is the same matrix.
+    """
+    total = np.zeros((model.dim, targets.shape[1]), dtype=np.float64)
+    for start in range(0, len(texts), chunk_rows):
+        encoded = _unit(np.asarray(model.encode(list(texts[start : start + chunk_rows])), dtype=np.float32))
+        wanted = _unit(np.asarray(targets[start : start + chunk_rows], dtype=np.float32))
+        total += encoded.T @ wanted
+    return total
+
+
 def align_to_targets(model: StaticModel, texts: Sequence[str], targets: np.ndarray) -> StaticModel:
     """Rotate all token vectors into the target basis (orthogonal Procrustes).
 
@@ -178,7 +198,7 @@ def align_to_targets(model: StaticModel, texts: Sequence[str], targets: np.ndarr
     embeddings. Training only moves tokens that occur in the training texts, so without this rotation unseen
     tokens would stay in the old basis. A rotation keeps vector norms, i.e. the SIF weighting.
     """
-    u, _, vt = np.linalg.svd(_unit(model.encode(list(texts))).T @ _unit(targets))
+    u, _, vt = np.linalg.svd(_cross_covariance(model, texts, targets))
     return StaticModel(
         vectors=(model.embedding @ (u @ vt)).astype(np.float32),
         tokenizer=model.tokenizer,

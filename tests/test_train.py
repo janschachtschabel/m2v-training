@@ -164,3 +164,13 @@ def test_remote_code_teacher_distills_and_encodes(remote_teacher, tmp_path):
     assert model.dim == 8
     vectors = encode_with_teacher(TEXTS[:8], options, tmp_path)
     assert vectors.shape == (8, 32) and np.isfinite(vectors).all()
+
+
+def test_cross_covariance_in_chunks_equals_the_full_product(tiny_teacher):
+    from m2vtrain.train import _cross_covariance, _unit
+
+    model = distill_model(TeacherOptions(model_name=tiny_teacher), [], pca_dims=16)
+    targets = np.random.RandomState(1).randn(len(TEXTS), 16).astype(np.float32)
+    full = _unit(model.encode(list(TEXTS))).T @ _unit(targets)
+    for chunk_rows in (1, 2, len(TEXTS), len(TEXTS) + 5):
+        np.testing.assert_allclose(_cross_covariance(model, TEXTS, targets, chunk_rows), full, rtol=1e-5, atol=1e-5)
