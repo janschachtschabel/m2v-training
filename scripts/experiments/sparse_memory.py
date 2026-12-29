@@ -56,6 +56,7 @@ def measure(mode: str, tokens: int, dims: int, steps: int, batch_size: int, leng
     gc.collect()
     on_gpu = device.startswith("cuda")
     if on_gpu:
+        torch.zeros(1, device=device)  # reset_peak_memory_stats fails on a device CUDA has not initialized yet
         torch.cuda.empty_cache()
         torch.cuda.reset_peak_memory_stats(device)
     result = {"mode": mode, "tokens": tokens, "dims": dims, "estimate_gb": estimate_training_memory(tokens, dims, mode).gpu_gb}
