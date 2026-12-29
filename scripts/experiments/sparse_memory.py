@@ -65,7 +65,7 @@ def measure(mode: str, tokens: int, dims: int, steps: int, batch_size: int, leng
             texts, targets, max_epochs=1, batch_size=batch_size, early_stopping_patience=None, device=device,
             X_val=texts[:batch_size], y_val=targets[:batch_size],
         )
-    except torch.OutOfMemoryError:
+    except torch.cuda.OutOfMemoryError:
         result["peak_gb"] = "OOM"
     else:
         result["steps_per_second"] = round((len(texts) // batch_size) / (time.perf_counter() - started), 2)
