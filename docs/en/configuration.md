@@ -92,8 +92,39 @@ versions (`<hash>.npy`) are still read.
 | `tokenlearn.train.*` | lr 1e-3, early stopping 5 | `max_epochs`, `min_epochs`, `early_stopping_patience` (counted in validation checks, about 4 per epoch, improvement ≥ 0.001), `learning_rate`, `batch_size`, `device` |
 | `pairs.enabled`, `max_pairs` | `false`, 500000 | contrastive pair training and its cap (`null`: all pairs) |
 | `pairs.train.*` | lr 1e-4, early stopping 5 | as above |
+| `*.train.sparse_embeddings`, `optimizer_states_on_cpu` | `false`, `false` | train the embedding table sparsely (only the rows of the batch's tokens), Adam states in main memory; for large vocabularies, see below |
 | `quantize_to` | `float16` | stored precision: `float32`, `float16`, `int8` |
 | `vocabulary_quantization` | `null` | cluster the vocabulary to this many vectors (smaller model) |
+
+### Large vocabularies: `sparse_embeddings`
+
+Normal training (model2vec) keeps the whole embedding table, its gradient, both Adam states and the best
+checkpoint on the GPU: about 20 bytes per value (tokens × dims) plus about 2.2 GB. On 16 GB that fits about
+1.3 million tokens at 512 and 670,000 at 1024 dimensions (tokens = the teacher's tokenizer plus added vocabulary).
+
+`"train": {"sparse_embeddings": true}` (in `tokenlearn` and/or `pairs`) trains the table sparsely: each step
+computes gradients only for the rows of the batch's tokens and updates only those with Adam (lazy Adam). The
+best checkpoint is kept in main memory. That is 12 bytes per value on the GPU. With
+`"optimizer_states_on_cpu": true` the Adam states move to main memory as well and the GPU only holds the table
+(4 bytes per value); in exchange the batch's rows are copied every step.
+
+| dims | normal | `sparse_embeddings` | + `optimizer_states_on_cpu` |
+|---:|---:|---:|---:|
+| 256 | 2.7 M | 4.5 M | 13 M |
+| 512 | 1.3 M | 2.2 M | 6.7 M |
+| 1024 | 0.67 M | 1.1 M | 3.3 M |
+
+Largest vocabulary on 16 GB (estimate). `python -m m2vtrain memory --dims 512 --tokens 1000000 2000000` prints
+the estimate for any size, `prepare` reports it for each run. With the Adam states in main memory, table
+copies, checkpoint and states take about 20 bytes per value there (normal: 8; 2 M × 512: 20 GB instead of 8 GB),
+on top of texts and teacher vectors. `scripts/experiments/sparse_memory.py` measures memory
+and speed on the GPU with synthetic data.
+
+Lazy Adam is exactly Adam for every row that occurs in a step. A row that does not occur stays where it is,
+where normal Adam still moves it a little with its decaying momentum. If every token occurs in every batch the
+result is identical to normal training (tested); otherwise it is very close (CPU check: cosine 0.961 instead of
+0.959). Tokens that occur in no training text stay unchanged either way. A larger vocabulary also makes
+distillation longer (one teacher pass per token) and the model bigger.
 
 ## Model card and paths
 

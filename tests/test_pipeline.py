@@ -481,6 +481,7 @@ def test_prepare_counts_a_run_and_embed_fills_the_cache_for_it(
     assert report["teacher_texts_cached"] == 0 and report["teacher_texts_to_encode"] == report["teacher_texts_distinct"]
     assert report["pairs"] > 0 and report["tokens"]["mean_tokens"] > 1 and report["added_vocabulary"] > 0
     assert report["model_tokens_upper_bound"] > report["added_vocabulary"] and "model_size_mb" in report
+    assert report["training_gpu_gb"]["tokenlearn"]["mode"] == "dense" and report["training_gpu_gb"]["pairs"]["gb"] > 0
     hours = estimate(report, config, Throughput(), gpus_for_teacher=2)
     assert hours["total"] > 0 and hours["total_upper_bound"] >= hours["total"]
 

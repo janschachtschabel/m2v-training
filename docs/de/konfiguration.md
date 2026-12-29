@@ -93,8 +93,41 @@ Läufe in einem Durchgang; `m2vtrain prepare <config…>` zählt ohne GPU, wie v
 | `tokenlearn.train.*` | Lernrate 1e-3, Early Stopping 5 | `max_epochs`, `min_epochs`, `early_stopping_patience` (zählt Prüfungen, etwa 4 pro Epoche, Verbesserung ≥ 0,001), `learning_rate`, `batch_size`, `device` |
 | `pairs.enabled`, `max_pairs` | `false`, 500000 | kontrastives Paar-Training und seine Obergrenze (`null`: alle Paare) |
 | `pairs.train.*` | Lernrate 1e-4, Early Stopping 5 | wie oben |
+| `*.train.sparse_embeddings`, `optimizer_states_on_cpu` | `false`, `false` | Embedding-Tabelle sparse trainieren (nur die Zeilen der Tokens im Batch), Adam-Zustände dazu im Arbeitsspeicher; für großes Vokabular, siehe unten |
 | `quantize_to` | `float16` | Speicherformat: `float32`, `float16`, `int8` |
 | `vocabulary_quantization` | `null` | Vokabular auf so viele Vektoren clustern (kleineres Modell) |
+
+### Großes Vokabular: `sparse_embeddings`
+
+Beim normalen Training (model2vec) liegen die ganze Embedding-Tabelle, ihr Gradient, beide Adam-Zustände und
+der beste Checkpoint auf der GPU: etwa 20 Byte pro Wert (Tokens × Dimensionen) plus rund 2,2 GB. Auf 16 GB
+passen so etwa 1,3 Mio. Tokens bei 512 und 670.000 bei 1024 Dimensionen (Tokens = Tokenizer des Lehrers plus
+zusätzliches Vokabular).
+
+`"train": {"sparse_embeddings": true}` (in `tokenlearn` und/oder `pairs`) trainiert die Tabelle sparse: Jeder
+Schritt berechnet nur für die Zeilen der Tokens im Batch Gradienten und aktualisiert nur diese mit Adam (lazy
+Adam). Der beste Checkpoint liegt im Arbeitsspeicher. Das sind 12 Byte pro Wert auf der GPU. Mit
+`"optimizer_states_on_cpu": true` liegen auch die Adam-Zustände im Arbeitsspeicher, auf der GPU bleibt nur die
+Tabelle (4 Byte pro Wert); dafür werden pro Schritt die Zeilen des Batches kopiert.
+
+| Dimensionen | normal | `sparse_embeddings` | + `optimizer_states_on_cpu` |
+|---:|---:|---:|---:|
+| 256 | 2,7 Mio. | 4,5 Mio. | 13 Mio. |
+| 512 | 1,3 Mio. | 2,2 Mio. | 6,7 Mio. |
+| 1024 | 0,67 Mio. | 1,1 Mio. | 3,3 Mio. |
+
+Größtes Vokabular auf 16 GB (Schätzung). `python -m m2vtrain memory --dims 512 --tokens 1000000 2000000` zeigt
+die Schätzung für beliebige Größen, `prepare` nennt sie für jeden Lauf. Mit den Adam-Zuständen im
+Arbeitsspeicher belegen Tabellenkopien, Checkpoint und Zustände dort etwa 20 Byte pro Wert (normal 8; 2 Mio. × 512:
+20 GB statt 8 GB), zusätzlich zu Texten und Lehrer-Vektoren.
+`scripts/experiments/sparse_memory.py` misst Speicher und Geschwindigkeit auf der GPU mit synthetischen Daten.
+
+Lazy Adam ist für jede Zeile, die im Schritt vorkommt, genau Adam. Eine Zeile, die nicht vorkommt, bleibt
+stehen, wo normales Adam sie mit dem abklingenden Momentum noch etwas weiterschiebt. Kommt jedes Token in
+jedem Batch vor, ist das Ergebnis mit dem normalen Training identisch (getestet); sonst liegt es sehr nahe
+(Probe auf der CPU: Kosinus 0,961 statt 0,959). Tokens, die in keinem Trainingstext vorkommen, bleiben in
+beiden Fällen unverändert. Größeres Vokabular verlängert außerdem die Destillation (ein Lehrer-Durchlauf pro
+Token) und vergrößert das Modell.
 
 ## Model Card und Pfade
 
