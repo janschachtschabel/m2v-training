@@ -384,6 +384,10 @@ def _fit(
             vectors = _encode_pool(config, pool, writer)
         examples = pool.select(set(train_df.index))
         targets = reduce_targets(vectors, model.dim, rows=[example.teacher_index for example in examples])
+        # Drop this function's reference to the full teacher vectors: in a single split it is the only one, so
+        # their memory (about 28 GB for 14 million texts) is free before tokenlearn. Cross-validation folds
+        # keep theirs through the caller.
+        vectors = None
 
         writer.stage(prefix + STAGE_TOKENLEARN)
         writer.progress(0, 0, f"{len(examples):,} Texte, Eingabe: {mode.value}")
