@@ -217,8 +217,20 @@ def prepare_run(
             tokens = base + added  # upper bound: model2vec skips entries the tokenizer already has
             report["model_tokens_upper_bound"] = tokens
             report["model_size_mb"] = round(tokens * config.pca_dims * BYTES_PER_VALUE[config.quantize_to] / 1e6, 1)
+            report["training_gpu_gb"] = training_gpu_gb(config, tokens)
     report["prepare_seconds"] = round(time.perf_counter() - started, 1)
     return report, inputs
+
+
+def training_gpu_gb(config: RunConfig, tokens: int) -> dict:
+    """Estimated GPU memory of tokenlearn and pair training for `tokens` (see `m2vtrain memory`)."""
+    from m2vtrain.sparse import estimate_training_memory, training_mode
+
+    estimates = {}
+    for stage, train in (("tokenlearn", config.tokenlearn.train), ("pairs", config.pairs.train)):
+        mode = training_mode(train.sparse_embeddings, train.optimizer_states_on_cpu)
+        estimates[stage] = {"mode": mode, "gb": estimate_training_memory(tokens, config.pca_dims, mode).gpu_gb}
+    return estimates
 
 
 def combined_teacher_work(configs: Sequence[RunConfig], digests: Sequence[np.ndarray]) -> dict:
@@ -306,6 +318,11 @@ def report_markdown(reports: Sequence[dict]) -> str:
         if "added_vocabulary" in report:
             size = f", model about {report['model_size_mb']} MB" if "model_size_mb" in report else ""
             lines.append(f"- Added vocabulary: {report['added_vocabulary']:,}{size}")
+        if "training_gpu_gb" in report:
+            lines.append(
+                "- Training GPU memory (estimate): "
+                + ", ".join(f"{stage} {v['gb']} GB ({v['mode']})" for stage, v in report["training_gpu_gb"].items())
+            )
         if "estimate_hours" in report:
             hours = report["estimate_hours"]
             lines.append(

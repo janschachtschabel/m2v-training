@@ -26,6 +26,13 @@ class TrainOptions:
     min_epochs: int | None = None  # early stopping cannot end training before this many epochs
     batch_size: int | None = None  # None: model2vec picks one
     device: str = "auto"
+    # Train the embedding table sparsely (only the rows of each batch's tokens get gradients and Adam updates)
+    # and keep the best checkpoint in main memory, so large vocabularies fit on the GPU; see m2vtrain.sparse.
+    # Off: model2vec's own dense trainer, unchanged.
+    sparse_embeddings: bool = False
+    # With sparse_embeddings: keep the Adam moments of the table in main memory; the GPU then only holds the
+    # table itself (4 instead of 12 bytes per value), at the cost of copying the batch's rows every step.
+    optimizer_states_on_cpu: bool = False
 
     def __post_init__(self) -> None:
         if self.max_epochs < 0 and self.early_stopping_patience is None:
@@ -34,6 +41,8 @@ class TrainOptions:
             raise ValueError("min_epochs must be >= 0.")
         if self.min_epochs is not None and self.max_epochs >= 0 and self.min_epochs > self.max_epochs:
             raise ValueError("min_epochs must not exceed max_epochs.")
+        if self.optimizer_states_on_cpu and not self.sparse_embeddings:
+            raise ValueError("optimizer_states_on_cpu needs sparse_embeddings.")
 
 
 def skip_duplicate_skeletoken_tokens() -> None:
@@ -167,6 +176,23 @@ def _fit_kwargs(options: TrainOptions, seed: int) -> dict:
     }
 
 
+def _trainer_class(dense: type, options: TrainOptions) -> type:
+    """model2vec's trainer class, or its sparse variant from m2vtrain.sparse."""
+    if not options.sparse_embeddings:
+        return dense
+    from m2vtrain.sparse import SparseStaticModelForPairSimilarity, SparseStaticModelForSimilarity
+
+    return {
+        StaticModelForSimilarity: SparseStaticModelForSimilarity,
+        StaticModelForPairSimilarity: SparseStaticModelForPairSimilarity,
+    }[dense]
+
+
+def _configure(trainer, options: TrainOptions) -> None:
+    if options.sparse_embeddings:
+        trainer.optimizer_states_on_cpu = options.optimizer_states_on_cpu
+
+
 def _unit(vectors: np.ndarray) -> np.ndarray:
     return vectors / np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
 
@@ -223,9 +249,10 @@ def tokenlearn(
     if targets.shape[1] != model.dim:
         raise ValueError(f"Targets have {targets.shape[1]} dimensions, the model has {model.dim} dimensions.")
     aligned = align_to_targets(model, texts, targets)
-    trainer = StaticModelForSimilarity.from_static_model(
+    trainer = _trainer_class(StaticModelForSimilarity, options).from_static_model(
         model=aligned, n_layers=0, out_dim=aligned.dim, freeze_weights=False
     )
+    _configure(trainer, options)
     trainer.fit(list(texts), targets, **_fit_kwargs(options, seed))
     return trainer.to_static_model()
 
@@ -234,7 +261,10 @@ def pair_finetune(
     model: StaticModel, anchors: Sequence[str], positives: Sequence[str], options: TrainOptions, seed: int = 42
 ) -> StaticModel:
     """Contrastive (InfoNCE, in-batch negatives) fine-tuning on (anchor, positive) pairs."""
-    trainer = StaticModelForPairSimilarity.from_static_model(model=model, n_layers=0, freeze_weights=False)
+    trainer = _trainer_class(StaticModelForPairSimilarity, options).from_static_model(
+        model=model, n_layers=0, freeze_weights=False
+    )
+    _configure(trainer, options)
     trainer.fit(list(anchors), list(positives), **_fit_kwargs(options, seed))
     return trainer.to_static_model()
 

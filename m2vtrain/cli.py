@@ -429,6 +429,13 @@ def _benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+def _memory(args: argparse.Namespace) -> int:
+    from m2vtrain.sparse import memory_table
+
+    print(memory_table(args.dims, args.tokens, args.gpu_gb, args.overhead_gb))
+    return 0
+
+
 def _compare(args: argparse.Namespace) -> int:
     from m2vtrain.report import comparison_table
 
@@ -589,6 +596,18 @@ def build_parser() -> argparse.ArgumentParser:
     speed.add_argument("--passages", type=int, default=500)
     speed.add_argument("--queries", type=int, default=200)
     speed.set_defaults(handler=_speed)
+
+    memory = commands.add_parser(
+        "memory", help="estimate GPU memory of training per vocabulary size (dense vs. sparse_embeddings)"
+    )
+    memory.add_argument("--dims", nargs="+", type=int, default=[256, 512, 1024])
+    memory.add_argument(
+        "--tokens", nargs="+", type=int, default=[800_000, 1_000_000, 1_500_000, 2_000_000, 3_000_000],
+        help="vocabulary sizes: teacher tokenizer + added entries (default: 0.8 to 3 million)",
+    )
+    memory.add_argument("--gpu-gb", type=float, default=16.0, help="GPU memory to fit into (default: 16)")
+    memory.add_argument("--overhead-gb", type=float, default=2.2, help="fixed overhead (default: 2.2, measured)")
+    memory.set_defaults(handler=_memory)
 
     compare = commands.add_parser("compare", help="print a Markdown table comparing finished runs")
     compare.add_argument("runs", nargs="*", help="run folders (default: all folders in runs/)")
