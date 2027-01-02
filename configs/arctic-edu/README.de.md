@@ -143,6 +143,41 @@ Vergleich mit dem Lehrer zeigt, ob ausgelassene Keywords unter der Stichprobe le
   --model m2v-arctic-l-v2-1024-de-edu=models\<lauf-1024> --model m2v-arctic-l-v2-256-de-edu=models\<lauf-256>
 ```
 
+## Testlauf mit allen Daten (`standard-512-all.json`)
+
+Das Standard-Profil mit allen Tokenlearn-Texten (etwa 14,9 Mio.) und allen 18,9 Mio. Paaren, je bis zu 30 Epochen,
+`keyword_min_docs` 2 und bis zu 800.000 Vokabular-Einträgen (1.028.169 Tokens, 526 MB int8), auf einer GPU.
+Tokenlearn stoppte nach 3 Epochen, das Paar-Training nach 19 (etwa 77 h bei 2,5 Schritten/s). Das Early Stopping von
+model2vec vergleicht jede Prüfung mit dem bisher besten Wert (mindestens 0,001 besser), und sein ReduceLROnPlateau
+halbiert die Lernrate nach Epochen ohne 3 % Gewinn; beides wird nicht geloggt.
+
+Auf demselben Testteil (rohe Eingabe) ist es für die Suche klar das beste Modell: Keyword nDCG@10 0,653 (Standard
+512: 0,599, Max 1024: 0,615), Fragen MRR 0,524, Suche MRR 0,552, Entitäten nDCG 0,592; Fach, Inhaltstyp und
+Zielgruppe bleiben auf dem Niveau des Standardmodells. MTEB(deu, v1) 0,460 (Standard 512: 0,465). Die
+Keyword-Abdeckung des Testteils zeigte, dass das größere Vokabular höchstens etwa +0,003 des Keyword-Gewinns erklärt:
+Er kommt von allen Paaren und dem längeren Training.
+
+## Vokabular ausdünnen ohne neues Training
+
+[scripts/experiments/prune_vocabulary.py](../../scripts/experiments/prune_vocabulary.py) zählt, wie oft jeder Token in
+den Trainingstexten eines Laufs entsteht (`count`), schreibt eine Kopie des Modells mit den häufigsten Tokens
+(`prune --size`; Sondertokens, Einzelzeichen und alle Keywords bleiben immer) und vergleicht sie mit dem Original
+(`check`). Den meisten Arbeitsspeicher eines großen Modells braucht der Tokenizer (etwa 1,7 KB pro Token), nicht die
+int8-Vektoren. Für das 512er mit allen Daten (rohe Eingabe, gleicher Testteil):
+
+| Tokens | RAM | Laden | Keyword nDCG@10 | Keyword klein | Fragen MRR | Suche MRR | Entitäten nDCG | Fach F1 |
+|---|---|---|---|---|---|---|---|---|
+| 1.028.169 | 2,52 GB | 17,6 s | 0,653 | 0,520 | 0,524 | 0,552 | 0,592 | 0,624 |
+| 800.000 | 2,15 GB | 13,5 s | 0,653 | 0,519 | 0,524 | 0,552 | 0,592 | 0,623 |
+| 539.000 | 1,60 GB | 9,9 s | 0,652 | 0,514 | 0,525 | 0,546 | 0,592 | 0,621 |
+| 450.000 | 1,38 GB | 8,2 s | 0,652 | 0,513 | 0,525 | 0,543 | 0,588 | 0,618 |
+| Standard 512 (etwa 539.000) | 1,39 GB | 8,9 s | 0,599 | 0,465 | 0,498 | 0,526 | 0,536 | 0,617 |
+
+Alle 334.991 Keyword-Tokens bleiben in jeder Größe; MTEB(deu) der 539k-Kopie 0,4595 (voll: 0,460). Texte, deren Tokens
+alle erhalten bleiben, bekommen exakt dasselbe Embedding (450k: 80 % der Testtexte). Laden mit `dimensionality=256`
+(Keyword 0,623, Inhaltstyp F1 0,572 statt 0,763) und Vokabular-Quantisierung auf 100k Cluster (Keyword 0,461) sind
+deutlich schlechter und sparen weniger, weil der Tokenizer bleibt.
+
 ## Lehrer-Embeddings weiterverwenden
 
 Die Lehrer-Embeddings bleiben im Store `cache/teacher/store-<schlüssel>/` liegen; nichts im Training löscht sie.

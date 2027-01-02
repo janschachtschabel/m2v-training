@@ -88,6 +88,41 @@ its own documents among 20,000 training documents ("title. description", no keyw
 and outside the sample. Comparing the teacher with the trained models shows whether left-out keywords suffer
 from the sample.
 
+## Test run with all data (`standard-512-all.json`)
+
+The standard profile with every tokenlearn text (about 14.9M) and all 18.9M pairs, up to 30 epochs each,
+`keyword_min_docs` 2 and up to 800,000 vocabulary entries (1,028,169 tokens, 526 MB int8), on one GPU.
+Tokenlearn stopped after 3 epochs, pair training after 19 (about 77 h at 2.5 steps/s). Note that model2vec's early
+stopping compares each check with the best value so far (at least 0.001 better), and its ReduceLROnPlateau halves the
+learning rate after epochs without a 3 % gain; neither is logged.
+
+On the same test split (raw input) it is clearly the best model for search: keyword nDCG@10 0.653 (standard 512:
+0.599, max 1024: 0.615), question MRR 0.524, search MRR 0.552, entity nDCG 0.592; subject, content type and target
+group stay at the level of the standard model. MTEB(deu, v1) is 0.460 (standard 512: 0.465). The keyword coverage of
+the test split showed that the larger vocabulary accounts for at most about +0.003 of the keyword gain: it comes from
+all pairs and the longer training.
+
+## Pruning the vocabulary without retraining
+
+[scripts/experiments/prune_vocabulary.py](../../scripts/experiments/prune_vocabulary.py) counts how often each token
+occurs in a run's training texts (`count`), writes a copy of the model with the most frequent tokens (`prune --size`,
+always keeping special tokens, single characters and every keyword) and compares it with the original (`check`).
+Most of a large model's memory is the tokenizer (about 1.7 KB per token in RAM), not the int8 vectors. For the
+all-data 512 model (raw input, same test split):
+
+| Tokens | RAM | Load | Keyword nDCG@10 | Lowercase kw | Question MRR | Search MRR | Entity nDCG | Subject F1 |
+|---|---|---|---|---|---|---|---|---|
+| 1,028,169 | 2.52 GB | 17.6 s | 0.653 | 0.520 | 0.524 | 0.552 | 0.592 | 0.624 |
+| 800,000 | 2.15 GB | 13.5 s | 0.653 | 0.519 | 0.524 | 0.552 | 0.592 | 0.623 |
+| 539,000 | 1.60 GB | 9.9 s | 0.652 | 0.514 | 0.525 | 0.546 | 0.592 | 0.621 |
+| 450,000 | 1.38 GB | 8.2 s | 0.652 | 0.513 | 0.525 | 0.543 | 0.588 | 0.618 |
+| standard 512 (about 539,000) | 1.39 GB | 8.9 s | 0.599 | 0.465 | 0.498 | 0.526 | 0.536 | 0.617 |
+
+All 334,991 keyword tokens stay in every size; MTEB(deu) of the 539k copy is 0.4595 (full: 0.460). Texts whose tokens
+are all kept get exactly the same embedding (450k: 80 % of the test texts). Loading with `dimensionality=256` (keyword
+0.623, content type F1 0.572 instead of 0.763) and vocabulary quantization to 100k clusters (keyword 0.461) are
+clearly worse and save less, because the tokenizer stays.
+
 ## Reusing the teacher embeddings
 
 The teacher embeddings stay in `cache/teacher/store-<key>/`; nothing in training deletes them. For other projects,
